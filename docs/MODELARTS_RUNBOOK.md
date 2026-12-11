@@ -186,3 +186,19 @@ results/mmlong_direct_*/predictions.jsonl
 | `torch.npu` 相关报错 | 昇腾镜像需专用 torch | 用镜像自带版本，勿覆盖安装；`import torch_npu` 由镜像保证 |
 | 显存不足 | 4B bf16 约 8 GB + 21K KV 约 2.9 GB | 降到 `max_context_tokens: 8192`，或换 24 GB 卡 |
 | dry-run 有 error | 数据/路径问题 | 把 `logs/dryrun.log` 发我，不需要动卡 |
+
+## 0. 更喜欢点着跑？用 notebook
+
+`notebooks/LongDocQA_Phase2.ipynb` 是同一套流程的可视化版本，ModelArts 自带 JupyterLab 直接打开即可。
+
+| 格 | 内容 | 不用 GPU 能跑吗 |
+|---|---|---|
+| 1 | 定位项目 + 看硬件 | ✅ |
+| 2 | 依赖检查 | ✅ |
+| 3 | 数据自检（1082 题） | ✅ |
+| 4 | dry-run（4 方法 × 5 题） | ✅ |
+| 5 | 加载 Qwen3-4B | ❌ 需要卡 |
+| 6 | 解剖一道题（全文 vs 检索） | ❌ |
+| 7 | 4 方法 × 5 题 + 表格 | ❌ |
+
+**建议顺序**：先在不计费的 CPU 实例上把 1–4 格跑通，再开卡跑 5–7 格。
