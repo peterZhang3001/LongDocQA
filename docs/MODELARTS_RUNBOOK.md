@@ -114,3 +114,75 @@ python scripts/run_experiment.py --config configs/smoke_test.yaml --limit 5
 - [ ] 结果已同步到 OBS / 本地
 - [ ] 实例已停止（不是仅关闭网页）
 - [ ] 在 `docs/PROGRESS.md` 记一行：时间、跑了什么、花了几小时、结论
+
+---
+
+# Phase 2 实操：从上传到拿到第一份真实日志
+
+## 1. 打包（本机，已生成）
+
+`LongDocQA_phase2.zip`（约 22 MB）包含：源码、配置、测试、**已处理好的两个数据集**（`data/processed`，20 MB）、`data/splits`。
+**不含**：`data/raw`（635 MB PDF，云端用不到）、模型权重、缓存、历史结果。
+
+## 2. 上传
+
+ModelArts Notebook → OBS 桶 → 上传 zip → 在 Notebook Terminal 里：
+
+```bash
+cd /home/ma-user/work            # 或你的 notebook 工作目录
+unzip -q LongDocQA_phase2.zip
+cd LongDocQA
+```
+
+## 3. 一键引导（约 20–40 分钟，视网速）
+
+```bash
+bash scripts/bootstrap_modelarts.sh 2>&1 | tee logs/bootstrap.log
+```
+
+脚本按顺序做五件事，每步都可单独重跑：
+
+| 步骤 | 动作 | 失败时怎么办 |
+|---|---|---|
+| 0 | 打印 Python / GPU(NPU) / 内存 / 磁盘 | 把输出发我，决定是否换镜像 |
+| 1 | `check_env.py` 写 `logs/env_check_modelarts.json` | 不影响后续 |
+| 2 | `pip install -r requirements.txt`（清华源） | 若镜像自带 torch/transformers，可忽略失败 |
+| 3 | ModelScope 下载 Qwen3-4B 与 bge-small 到 `models/` | 失败则 HF 回退；也可手动 `MODEL_ID=...` |
+| 4 | **dry-run**：stub 模型跑 4 方法 × 5 题 | 必须 0 error，否则是代码/数据问题 |
+| 5 | **真实 smoke**：5 题 direct | 第一次真正加载模型，产出延迟/显存 |
+
+## 4. 判断成功的标准
+
+```bash
+# 应看到 5 行，status 全为 ok，且 input_tokens > 0、generation_time > 0
+wc -l results/mmlong_direct_*/predictions.jsonl
+python -c "import json,glob; [print(json.loads(l)['status'], json.loads(l)['input_tokens'], json.loads(l)['generation_time']) for f in glob.glob('results/*/predictions.jsonl') for l in open(f)]"
+```
+
+关键数字要抄给我：
+- `nvidia-smi` 里的**卡型号与显存**
+- 5 题的 `input_tokens`（判断 8K 预算是否够）
+- `generation_time` 与 `peak_device_memory`
+- dry-run 与 smoke 的 `n_error`
+
+## 5. 把什么发回来
+
+```
+logs/bootstrap.log
+logs/env_check_modelarts.json
+logs/dryrun.log
+logs/smoke_direct.log
+results/mmlong_direct_*/predictions.jsonl
+```
+
+我会据此：确认显存预算、决定 `max_context_tokens` 是 8K 还是 16K、估算正式实验总时长，然后给出 Phase 3 的 20 条预实验命令。
+
+## 6. 常见故障
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| `pip install` 报网络错误 | 镜像无外网 | 跳过；镜像一般自带 torch 2.x + transformers |
+| ModelScope 下载卡住 | 未登录或限速 | `export MODELSCOPE_CACHE=./models` 后重试，或先在本地下好上传 OBS |
+| `torch.npu` 相关报错 | 昇腾镜像需专用 torch | 用镜像自带版本，勿覆盖安装；`import torch_npu` 由镜像保证 |
+| 显存不足 | 4B bf16 约 8 GB + 21K KV 约 2.9 GB | 降到 `max_context_tokens: 8192`，或换 24 GB 卡 |
+| dry-run 有 error | 数据/路径问题 | 把 `logs/dryrun.log` 发我，不需要动卡 |

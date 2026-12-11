@@ -1,0 +1,249 @@
+#!/usr/bin/env python
+"""Run one or more methods over one split and write resumable JSONL predictions.
+
+    python scripts/run_experiment.py --config configs/smoke_test.yaml --dry-run
+    python scripts/run_experiment.py --config configs/default.yaml \
+        --dataset mmlong --split dev --methods direct bm25 dense hybrid \
+        --limit 20
+
+Every record carries the fields required by the course spec (run_id, sample_id,
+dataset, method, model, question, reference_answer, predicted_answer,
+retrieved_chunk_ids, retrieved_pages, cited_pages, routing_decision,
+input_tokens, output_tokens, retrieval_time, generation_time, total_latency,
+peak_device_memory, status, error) plus scoring columns.
+
+Resume: records already present for (run_id, sample_id) are skipped, so an
+interrupted run can always be restarted safely.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+import traceback
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from src.generator import build_generator  # noqa: E402
+from src.methods.pipeline import RetrieverKit, build_context, load_chunks  # noqa: E402
+from src.metrics import all_evidence_hit, answer_f1, answer_score, page_recall  # noqa: E402
+from src.prompts import build_prompt, parse_output  # noqa: E402
+from src.utils import load_config, read_jsonl, sha256_short  # noqa: E402
+
+
+def log(msg: str) -> None:
+    print(f"[run] {msg}", flush=True)
+
+
+def load_questions(dataset: str, split: str, processed: Path) -> list[dict]:
+    path = processed / dataset / "questions.jsonl"
+    if not path.exists():
+        raise FileNotFoundError(f"{path} missing; run prepare_data.py first")
+    rows = read_jsonl(path)
+    if split != "all":
+        rows = [r for r in rows if r.get("split") == split]
+    return rows
+
+
+def chunks_for(dataset: str, doc_id: str, processed: Path, cache: dict) -> list[dict]:
+    if doc_id in cache:
+        return cache[doc_id]
+    safe = "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in str(doc_id))[:120]
+    path = processed / dataset / "chunks" / f"{safe}.jsonl"
+    if not path.exists():
+        raise FileNotFoundError(f"chunks missing for {doc_id}")
+    cache[doc_id] = load_chunks(path)
+    return cache[doc_id]
+
+
+def score_record(dataset: str, sample: dict, parsed: dict, cited_pages_0: list[int]) -> dict:
+    pred = parsed["answer"]
+    if dataset == "multifieldqa":
+        golds = sample.get("reference_answers") or [sample.get("reference_answer", "")]
+        f1 = answer_f1(pred, golds)
+        return {"score_f1": round(f1, 4), "score_metric": "token_f1"}
+    golds = [str(sample.get("reference_answer", ""))]
+    a = answer_score(pred, golds, sample.get("answer_format"))
+    gold_pages = sample.get("evidence_pages") or []
+    return {
+        "score_answer": round(a, 4),
+        "score_metric": "anls_intfloat_list",
+        "page_recall": None if not gold_pages else round(page_recall(cited_pages_0, gold_pages), 4),
+        "all_evidence_hit": None if not gold_pages else all_evidence_hit(cited_pages_0, gold_pages),
+    }
+
+
+def run_one(args, cfg, questions, method: str, run_id: str, out_path: Path,
+            generator, kit, processed: Path) -> dict:
+    done = set()
+    if out_path.exists():
+        done = {r["sample_id"] for r in read_jsonl(out_path)}
+        if done:
+            log(f"resume: {len(done)} records already present")
+
+    chunk_cache: dict[str, list[dict]] = {}
+    n_ok = n_err = n_skip = 0
+    t_start = time.perf_counter()
+
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with out_path.open("a", encoding="utf-8") as f:
+        for i, sample in enumerate(questions, 1):
+            sid = sample["sample_id"]
+            if sid in done:
+                n_skip += 1
+                continue
+            record = {
+                "run_id": run_id,
+                "sample_id": sid,
+                "dataset": args.dataset,
+                "method": method,
+                "model": (cfg.get("generation", {}) or {}).get("model", "stub"),
+                "split": sample.get("split"),
+                "question": sample.get("question"),
+                "reference_answer": sample.get("reference_answer"),
+                "predicted_answer": None,
+                "retrieved_chunk_ids": [],
+                "retrieved_pages": [],
+                "cited_pages": [],
+                "routing_decision": "",
+                "input_tokens": 0,
+                "output_tokens": 0,
+                "retrieval_time": 0.0,
+                "generation_time": 0.0,
+                "total_latency": 0.0,
+                "peak_device_memory": None,
+                "truncated": False,
+                "truncation_ratio": 0.0,
+                "dry_run": bool(args.dry_run),
+                "status": "ok",
+                "error": None,
+            }
+            t0 = time.perf_counter()
+            try:
+                chunks = chunks_for(args.dataset, sample["doc_id"], processed, chunk_cache)
+                t_r0 = time.perf_counter()
+                bundle = build_context(method, sample, chunks, kit, generator.count_tokens, cfg)
+                t_retr = time.perf_counter() - t_r0
+
+                prompt = build_prompt(sample["question"], bundle.context)
+                res = generator.generate(prompt, max_new_tokens=int(
+                    (cfg.get("generation", {}) or {}).get("max_new_tokens", 128)))
+                parsed = parse_output(res.text)
+
+                cited_0 = [p - 1 for p in parsed["cited_pages_1based"]]
+
+                record.update({
+                    "predicted_answer": parsed["answer"],
+                    "raw_output": parsed["raw_output"],
+                    "refused": parsed["refused"],
+                    "is_answerable": sample.get("is_answerable"),
+                    "retrieved_chunk_ids": bundle.retrieved_chunk_ids,
+                    "retrieved_pages": bundle.retrieved_pages,
+                    "cited_pages": cited_0,
+                    "routing_decision": bundle.router_decision,
+                    "input_tokens": res.input_tokens,
+                    "output_tokens": res.output_tokens,
+                    "retrieval_time": round(t_retr, 4),
+                    "generation_time": round(res.generation_time, 4),
+                    "total_latency": round(time.perf_counter() - t0, 4),
+                    "peak_device_memory": res.peak_memory_gb,
+                    "truncated": bundle.truncated,
+                    "truncation_ratio": bundle.truncation_ratio,
+                })
+                record.update(score_record(args.dataset, sample, parsed, cited_0))
+                n_ok += 1
+            except Exception as exc:  # noqa: BLE001
+                record["status"] = "error"
+                record["error"] = f"{type(exc).__name__}: {exc}"
+                record["total_latency"] = round(time.perf_counter() - t0, 4)
+                n_err += 1
+                log(f"ERROR {sid}: {record['error']}")
+                if args.debug:
+                    traceback.print_exc()
+            f.write(json.dumps(record, ensure_ascii=False) + "\n")
+            f.flush()
+            if i % 10 == 0 or i == len(questions):
+                log(f"{method} {i}/{len(questions)}  ok={n_ok} err={n_err} skip={n_skip}")
+
+    return {
+        "run_id": run_id,
+        "method": method,
+        "n_total": len(questions),
+        "n_ok": n_ok,
+        "n_error": n_err,
+        "n_skipped": n_skip,
+        "wall_seconds": round(time.perf_counter() - t_start, 2),
+        "out": str(out_path),
+    }
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", default="configs/default.yaml")
+    ap.add_argument("--dataset", choices=["mmlong", "multifieldqa"], default="mmlong")
+    ap.add_argument("--split", choices=["dev", "test", "all"], default="dev")
+    ap.add_argument("--methods", nargs="+", default=["direct", "bm25", "dense", "hybrid"])
+    ap.add_argument("--limit", type=int, default=0, help="first N questions only")
+    ap.add_argument("--dry-run", action="store_true", help="stub generator, no model, no GPU")
+    ap.add_argument("--out-dir", default="results")
+    ap.add_argument("--debug", action="store_true")
+    args = ap.parse_args()
+
+    cfg = load_config(ROOT / args.config)
+    processed = ROOT / str((cfg.get("paths", {}) or {}).get("processed_dir", "data/processed"))
+    out_root = ROOT / args.out_dir
+
+    questions = load_questions(args.dataset, args.split, processed)
+    if args.limit:
+        questions = questions[: args.limit]
+    if not questions:
+        log(f"no questions for {args.dataset}/{args.split}")
+        return 1
+
+    log(f"config={args.config} dataset={args.dataset} split={args.split} n={len(questions)} dry_run={args.dry_run}")
+    generator = build_generator(cfg, dry_run=args.dry_run)
+    kit = RetrieverKit(cfg, dry_run=args.dry_run, cache_dir=ROOT / str(
+        (cfg.get("paths", {}) or {}).get("cache_dir", "cache")))
+
+    model_name = (cfg.get("generation", {}) or {}).get("model", "stub")
+    cfg_hash = sha256_short({
+        "model": model_name,
+        "top_k": (cfg.get("retrieval", {}) or {}).get("top_k"),
+        "rrf_c": (cfg.get("retrieval", {}) or {}).get("rrf_c"),
+        "chunk_words": (cfg.get("data", {}) or {}).get("chunk_words"),
+        "max_ctx": (cfg.get("generation", {}) or {}).get("max_context_tokens"),
+        "trunc": (cfg.get("generation", {}) or {}).get("truncation"),
+    })
+
+    summaries = []
+    for method in args.methods:
+        run_id = f"{args.dataset}:{method}:{cfg_hash}"
+        # run_id keeps ':' for readability in records, but Windows forbids it in
+        # directory names -> sanitise only the path component.
+        out_path = out_root / run_id.replace(":", "_") / "predictions.jsonl"
+        summaries.append(run_one(args, cfg, questions, method, run_id, out_path,
+                                 generator, kit, processed))
+
+    meta = {
+        "config_file": args.config,
+        "config": cfg,
+        "config_hash": cfg_hash,
+        "dataset": args.dataset,
+        "split": args.split,
+        "limit": args.limit,
+        "dry_run": bool(args.dry_run),
+        "generator": generator.describe(),
+        "summaries": summaries,
+    }
+    meta_path = out_root / f"meta_{args.dataset}_{args.split}_{cfg_hash}.json"
+    meta_path.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
+    log(f"meta -> {meta_path}")
+    print(json.dumps(summaries, indent=2, ensure_ascii=False))
+    return 0 if all(s["n_error"] == 0 for s in summaries) else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

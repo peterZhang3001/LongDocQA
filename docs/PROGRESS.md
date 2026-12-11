@@ -109,3 +109,36 @@ python -m unittest discover -s tests -t .     # 46 tests OK
 
 **Phase 1 状态：完成。** 两个数据集均已生成 `questions.jsonl / docs.jsonl / chunks/ / stats.json / splits/`，
 总计 1,232 题、17,730 个页内 chunk、20.4 MB，可复现命令已写入 README。
+
+---
+
+## 2026-12-11 · Phase 2 代码就绪（等待上云执行）
+
+**新增代码**
+- `src/prompts.py`：全方法共用提示词、`[Pages: ...]` 引用解析、拒答判定
+- `src/generator.py`：`HFGenerator`（CUDA/NPU/CPU 通用，`device_map=auto`）+ `StubGenerator`（dry-run）
+- `src/retrievers/dense.py`：BGE 向量检索，查询加官方 instruction，向量落盘缓存
+- `src/methods/pipeline.py`：文档重建、页内预算裁剪、四种方法的上下文构造
+- `scripts/run_experiment.py`：断点续跑、22 字段 JSONL、逐题计分、错误不静默
+- `scripts/bootstrap_modelarts.sh`：环境自检 → 装依赖 → 下模型 → dry-run → 真实 smoke
+
+**验证（本机，无 GPU）**
+```
+python -m unittest discover -s tests -t .      # 60 tests OK
+python scripts/run_experiment.py --config configs/smoke_test.yaml \
+  --dataset mmlong --split dev --limit 3 --dry-run \
+  --methods direct bm25 dense hybrid             # 12/12 ok, 0 error
+python scripts/run_experiment.py ... --dataset multifieldqa --limit 2 --dry-run  # 8/8 ok
+```
+续跑验证：重复执行同一命令 → `n_skipped=3`，不重复推理。
+
+**修复的真实 bug**
+- run_id 含 `:` 导致 Windows 目录非法 → 目录名单独 sanitize
+- `class Timer:` 与 docstring 挤在同一行 → IndentationError
+- dense 的 `search` 误用未定义属性 `_chunks` → 改为显式传入 chunks
+
+**当前状态**：一切就绪，只差一张卡。下一步由你执行 `bootstrap_modelarts.sh` 并回传日志。
+
+**未解决**
+- chunk 的 token 数仍未用 BGE tokenizer 校准（等真实环境）。
+- 路由/验证模块（CEBR）尚未实现，按计划等 baseline 真实失败案例出来再定。

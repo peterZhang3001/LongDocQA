@@ -18,21 +18,76 @@ __all__ = [
     "sha256_short",
     "Timer",
     "resolve_path",
+    "resolve_model",
 ]
 
 
 def load_config(path: str | Path) -> dict[str, Any]:
-    """Load a YAML config.  PyYAML is required at runtime (not for unit tests)."""
+    """Load a YAML config.
+
+    Uses PyYAML when available; otherwise falls back to a small parser that
+    understands the subset used by configs/*.yaml (nested maps, scalars,
+    inline lists, comments).  The fallback exists so that `--dry-run` works on a
+    machine without PyYAML; real runs should install PyYAML.
+    """
     path = Path(path)
+    text = path.read_text(encoding="utf-8")
     try:
         import yaml  # type: ignore
-    except ImportError as exc:  # pragma: no cover - environment dependent
-        raise RuntimeError(
-            "PyYAML is required to load configs. Install it with "
-            "`pip install pyyaml`, or use the configs/*.yaml defaults directly."
-        ) from exc
-    with path.open("r", encoding="utf-8") as f:
-        return yaml.safe_load(f)
+
+        return yaml.safe_load(text)
+    except ImportError:
+        return _parse_simple_yaml(text)
+
+
+def _parse_scalar(s: str) -> Any:
+    s = s.strip()
+    if s in ("", "null", "~", "None"):
+        return None
+    low = s.lower()
+    if low in ("true", "false"):
+        return low == "true"
+    if (s.startswith('"') and s.endswith('"')) or (s.startswith("'") and s.endswith("'")):
+        return s[1:-1]
+    if s.startswith("[") and s.endswith("]"):
+        inner = s[1:-1].strip()
+        return [_parse_scalar(x) for x in inner.split(",")] if inner else []
+    try:
+        return int(s)
+    except ValueError:
+        pass
+    try:
+        return float(s)
+    except ValueError:
+        pass
+    return s
+
+
+def _parse_simple_yaml(text: str) -> dict[str, Any]:
+    root: dict[str, Any] = {}
+    stack: list[tuple[int, dict]] = [(-1, root)]
+    for raw in text.splitlines():
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        line = raw.split(" #")[0].rstrip()
+        indent = len(line) - len(line.lstrip())
+        content = line.strip()
+        if content.startswith("- "):
+            continue  # block lists are not used in our configs
+        key, sep, val = content.partition(":")
+        if not sep:
+            continue
+        key = key.strip()
+        while stack and indent <= stack[-1][0]:
+            stack.pop()
+        parent = stack[-1][1]
+        if val.strip() == "":
+            node: dict[str, Any] = {}
+            parent[key] = node
+            stack.append((indent, node))
+        else:
+            parent[key] = _parse_scalar(val)
+    return root
 
 
 def resolve_path(p: str | Path, base: str | Path | None = None) -> Path:
@@ -92,6 +147,19 @@ def seed_everything(seed: int = 42) -> None:
 def sha256_short(obj: Any, n: int = 8) -> str:
     blob = json.dumps(obj, sort_keys=True, ensure_ascii=False).encode("utf-8")
     return hashlib.sha256(blob).hexdigest()[:n]
+
+
+def resolve_model(name: str, models_root: Path | None = None) -> str:
+    """Prefer a locally downloaded copy under models/<basename>.
+
+    ModelArts instances usually cannot reach HuggingFace directly, so weights are
+    fetched once with ModelScope into models/ and referenced by local path.
+    """
+    if not name or Path(name).exists():
+        return name
+    root = models_root or (Path(__file__).resolve().parent.parent / "models")
+    cand = root / name.rstrip("/").split("/")[-1]
+    return str(cand) if cand.exists() else name
 
 
 class Timer:

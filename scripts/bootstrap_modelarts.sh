@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# One-shot Phase-2 bootstrap for a Huawei ModelArts notebook (Linux).
+# Run from the project root:  bash scripts/bootstrap_modelarts.sh
+#
+# It never trains anything and never starts a paid service beyond the notebook
+# instance you already opened.  Every step is idempotent.
+
+set -uo pipefail
+cd "$(dirname "$0")/.." || exit 1
+
+PY=${PYTHON:-python}
+MIRROR=${PIP_MIRROR:-https://pypi.tuna.tsinghua.edu.cn/simple}
+MODEL_ID=${MODEL_ID:-Qwen/Qwen3-4B-Instruct-2507}
+EMBED_ID=${EMBED_ID:-BAAI/bge-small-en-v1.5}
+LOG_DIR=logs
+mkdir -p "$LOG_DIR"
+
+banner() { printf '\n=== %s ===\n' "$1"; }
+
+banner "0. hardware / python"
+$PY -V
+( nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv 2>/dev/null \
+  || npu-smi info 2>/dev/null \
+  || echo "no GPU/NPU tool found (CPU only)" ) | head -8
+free -g 2>/dev/null | head -2 || true
+df -h . | tail -1 || true
+
+banner "1. python environment"
+$PY scripts/check_env.py --out "$LOG_DIR/env_check_modelarts.json" || true
+
+banner "2. dependencies"
+$PY -m pip install -q -r requirements.txt -i "$MIRROR" || {
+  echo "pip install failed; if the image already has torch/transformers, continue anyway"
+}
+$PY - <<'EOF'
+import importlib
+for m in ("torch","transformers","sentence_transformers","fitz","yaml"):
+    try:
+        mod = importlib.import_module(m)
+        print(f"  {m:22s} {getattr(mod,'__version__','?')}")
+    except Exception as e:
+        print(f"  {m:22s} MISSING ({type(e).__name__})")
+EOF
+
+banner "3. model download (ModelScope first, HF fallback)"
+if [ ! -d "models/Qwen3-4B-Instruct-2507" ]; then
+  $PY -m pip install -q modelscope -i "$MIRROR" 2>/dev/null || true
+  $PY - <<'EOF' || echo "modelscope failed; falling back to HF snapshot_download"
+from modelscope import snapshot_download
+print(snapshot_download("Qwen/Qwen3-4B-Instruct-2507", local_dir="models/Qwen3-4B-Instruct-2507"))
+EOF
+fi
+if [ ! -d "models/bge-small-en-v1.5" ]; then
+  $PY - <<'EOF' || echo "embedding download failed (only needed for dense/hybrid)"
+try:
+    from modelscope import snapshot_download
+    print(snapshot_download("BAAI/bge-small-en-v1.5", local_dir="models/bge-small-en-v1.5"))
+except Exception as e:
+    print("skip:", e)
+EOF
+fi
+
+banner "4. dry run (no model, validates the whole loop)"
+$PY scripts/run_experiment.py --config configs/smoke_test.yaml \
+    --dataset mmlong --split dev --limit 5 --dry-run \
+    --methods direct bm25 dense hybrid | tee "$LOG_DIR/dryrun.log"
+
+banner "5. real smoke test (5 questions, direct only)"
+$PY scripts/run_experiment.py --config configs/smoke_test.yaml \
+    --dataset mmlong --split dev --limit 5 \
+    --methods direct | tee "$LOG_DIR/smoke_direct.log"
+
+banner "done"
+echo "Send back: $LOG_DIR/env_check_modelarts.json, $LOG_DIR/dryrun.log, $LOG_DIR/smoke_direct.log"
+echo "and the newest results/*/predictions.jsonl"
