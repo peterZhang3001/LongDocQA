@@ -131,6 +131,7 @@ def build_mmlong(raw: Path, out: Path, args) -> dict:
     page_base_votes = Counter()
     kept_questions: list[dict] = []
     doc_meta: dict[str, dict] = {}
+    doc_page_chars: dict[str, dict[int, int]] = {}
     chunk_store: dict[str, list[dict]] = {}
     parse_failures: list[str] = []
     answer_in_evidence_hits = 0
@@ -162,6 +163,7 @@ def build_mmlong(raw: Path, out: Path, args) -> dict:
 
         empty_pages = sum(1 for _, t in pages if not t.strip())
         n_pages = len(pages)
+        page_chars = {i: len(t.strip()) for i, t in pages}
         chunks = chunk_pages(did, pages, args.chunk_words, args.overlap_words)
         chunk_store[did] = [c.to_dict() for c in chunks]
         words = sum(len(clean_text(t).split()) for _, t in pages)
@@ -169,11 +171,14 @@ def build_mmlong(raw: Path, out: Path, args) -> dict:
             "doc_id": did,
             "n_pages": n_pages,
             "n_empty_pages": empty_pages,
+            "empty_page_ratio": round(empty_pages / n_pages, 3) if n_pages else None,
+            "mean_chars_per_page": round(sum(page_chars.values()) / n_pages, 1) if n_pages else None,
             "n_words": words,
             "n_chunks": len(chunks),
             "word_to_chunk_ratio": round(words / len(chunks), 1) if chunks else None,
             "doc_type": next((s.get("doc_type") for s in samples if s.get("doc_id") == did), None),
         }
+        doc_page_chars[did] = page_chars
         stats["docs_parsed"] += 1
         stats["empty_pages"] += empty_pages
         stats["words"] += words
@@ -197,7 +202,21 @@ def build_mmlong(raw: Path, out: Path, args) -> dict:
     if page_base_votes["one_based"] and page_base_votes["zero_based"]:
         log(f"WARNING: ambiguous page base votes {dict(page_base_votes)}; using offset={offset}")
 
-    # ---- filter questions ----
+    # ---- question-level annotation ----
+    # Design decision D-011: keep *every* answerable question instead of
+    # hard-filtering on evidence modality.  Each question is tagged with
+    # `modality` and `parse_ok` so that the main table can use all 859
+    # answerable questions while the headline claims can be restricted to the
+    # subset our text-only pipeline can actually see.
+    MODALITY = {
+        "pure-text (plain-text)": "text",
+        "generalized-text (layout)": "layout",
+        "table": "table",
+        "chart": "chart",
+        "figure": "figure",
+    }
+    allowed = {t.strip().lower() for t in args.text_sources.split("|") if t.strip()}
+
     for idx, s in enumerate(samples):
         did = s.get("doc_id")
         if did not in doc_meta:
@@ -209,44 +228,57 @@ def build_mmlong(raw: Path, out: Path, args) -> dict:
         stats["questions_total"] += 1
         stats["answerable" if is_answerable else "unanswerable"] += 1
 
-        ev_set = set(ev_src)
-        # MMLongBench-Doc labels evidence sources as:
-        #   'Pure-text (Plain-text)' | 'Generalized-text (Layout)'
-        #   | 'Table' | 'Chart' | 'Figure'
-        allowed = {t.strip().lower() for t in args.text_sources.split("|") if t.strip()}
-        is_purist = bool(ev_set) and ev_set <= allowed
-        has_text = bool(ev_set & allowed)
-        if is_purist:
-            stats["subset_purist"] += 1
-        elif has_text:
-            stats["subset_mixed"] += 1
+        if not is_answerable and not args.keep_unanswerable:
+            continue
 
-        subset = None
-        if is_answerable and is_purist:
+        ev_set = set(ev_src)
+        mods = sorted({MODALITY.get(x, "other") for x in ev_set})
+        modality = mods[0] if len(mods) == 1 else ("mixed" if mods else "unknown")
+        if ev_set == {"pure-text (plain-text)"}:
             subset = "purist"
-        elif is_answerable and has_text and args.include_mixed:
-            subset = "mixed"
-        elif (not is_answerable) and args.keep_unanswerable:
+        elif ev_set & allowed:
+            subset = "text_involved"
+        elif is_answerable:
+            subset = "visual"
+        else:
             subset = "unanswerable"
 
-        if subset is None:
-            continue
-        stats[f"keep_{subset}"] += 1
+        # ---- objective pipeline-visibility signal: how many characters did
+        # text extraction actually recover on each evidence page?  Unlike
+        # "does the gold answer appear verbatim" (which also fails on
+        # paraphrased answers and List answers), this only measures whether the
+        # text-only pipeline can see the page at all. ----
+        ev_page_chars = [doc_page_chars.get(did, {}).get(p, 0) for p in ev_pages]
+        evidence_extractable = (
+            all(c >= args.min_page_chars for c in ev_page_chars) if ev_pages else None
+        )
+        if evidence_extractable is not None:
+            stats[f"extractable_{str(evidence_extractable).lower()}"] += 1
+            stats[f"extractable_{str(evidence_extractable).lower()}_modality_{modality}"] += 1
 
-        # ---- parse-fidelity check: does the gold answer appear on the
-        # evidence pages after PDF extraction? ----
+        # ---- diagnostic: is the gold answer verbatim on the evidence pages? ----
+        # Noisy (paraphrase / list answers / figures), so NOT used for filtering.
+        parse_ok = None
         if is_answerable and ev_pages:
             gold = normalize_answer(str(answer))
             probe = " ".join(gold.split()[:8])
-            doc_chunks = chunk_store.get(did, [])
             page_text = " ".join(
-                c["text"] for c in doc_chunks if c["page"] in set(ev_pages)
+                c["text"] for c in chunk_store.get(did, []) if c["page"] in set(ev_pages)
             )
+            parse_ok = bool(probe) and probe in normalize_answer(page_text)
             answer_in_evidence_total += 1
-            if probe and probe in normalize_answer(page_text):
+            if parse_ok:
                 answer_in_evidence_hits += 1
             else:
                 stats["answer_not_found_on_evidence_page"] += 1
+            stats["verbatim_ok" if parse_ok else "verbatim_fail"] += 1
+
+        stats[f"modality_{modality}"] += 1
+        stats[f"subset_{subset}"] += 1
+        if parse_ok is not None:
+            key = "ok" if parse_ok else "fail"
+            stats[f"parse_{key}"] += 1
+            stats[f"parse_{key}_modality_{modality}"] += 1
 
         kept_questions.append({
             "sample_id": f"mmlong:{did}:{idx}",
@@ -261,7 +293,12 @@ def build_mmlong(raw: Path, out: Path, args) -> dict:
             "is_answerable": is_answerable,
             "n_evidence_pages": len(ev_pages),
             "cross_page": len(ev_pages) > 1,
+            "modality": modality,
             "subset": subset,
+            "evidence_page_chars": ev_page_chars,
+            "evidence_extractable": evidence_extractable,
+            "answer_verbatim_on_page": parse_ok,
+            "parse_ok": evidence_extractable,
             "split": None,
         })
 
@@ -286,6 +323,9 @@ def build_mmlong(raw: Path, out: Path, args) -> dict:
         round(answer_in_evidence_hits / answer_in_evidence_total, 3)
         if answer_in_evidence_total else None
     )
+    n_ok = stats.get("extractable_true", 0)
+    n_fail = stats.get("extractable_false", 0)
+    stats["extractable_rate"] = round(n_ok / (n_ok + n_fail), 3) if (n_ok + n_fail) else None
     stats["parse_failures"] = parse_failures
     stats["n_docs_total"] = len(doc_ids)
     stats["n_docs_used"] = len(doc_meta)
@@ -409,8 +449,8 @@ def main() -> int:
     ap.add_argument("--pdf-backend", choices=["auto", "pymupdf", "pypdf"], default="auto")
     ap.add_argument("--text-sources", default="pure-text (plain-text)",
                     help="evidence_sources labels accepted as text, separated by |")
-    ap.add_argument("--include-mixed", action="store_true",
-                    help="also keep questions whose evidence mixes text with table/chart/figure")
+    ap.add_argument("--min-page-chars", type=int, default=50,
+                    help="min extracted chars per evidence page to count as text-extractable")
     args = ap.parse_args()
 
     raw = Path(args.raw).resolve()
@@ -421,7 +461,10 @@ def main() -> int:
         if not raw.exists():
             log(f"missing raw dir {raw}")
             return 1
-        reports["mmlong"] = build_mmlong(raw / "MMLongBench-Doc", processed / "mmlong", args)
+        # accept either <raw>/MMLongBench-Doc or <raw> itself as the dataset root
+        nested = raw / "MMLongBench-Doc"
+        root = nested if (nested / "data" / "samples.json").exists() or (nested / "samples.json").exists() else raw
+        reports["mmlong"] = build_mmlong(root, processed / "mmlong", args)
     if args.dataset in ("all", "multifieldqa"):
         reports["multifieldqa"] = build_multifieldqa(raw, processed / "multifieldqa", args)
 

@@ -48,3 +48,54 @@ python scripts/prepare_data.py --dataset multifieldqa --raw .tmp/raw --processed
 1. 你在本机执行 `download_data.py` → `prepare_data.py --dataset mmlong`，回传 `stats.json`。
 2. 用真实 tokenizer 校准 chunk_words（`docs/DECISIONS.md` D-004）。
 3. 之后再进入 Phase 2，第一次使用 ModelArts。
+
+---
+
+## 2026-12-11 · Phase 1：MMLongBench-Doc 真实解析完成
+
+**输入**：`MMLongBench-Doc-main/`（GitHub zip，135 篇 PDF / 635 MB），PyMuPDF 2.2（Python 3.14 user site）。
+
+**运行的命令**
+```
+python scripts/prepare_data.py --dataset mmlong \
+  --raw "...\MMLongBench-Doc-main" --pdf-backend pymupdf --processed data/processed
+python -m unittest discover -s tests -t .     # 46 tests OK
+```
+
+**产物**
+- `data/processed/mmlong/questions.jsonl` 1082 行；`docs.jsonl` 135 行
+- `data/processed/mmlong/chunks/*.jsonl` 135 个文件，共 12,968 个 chunk
+- `data/processed/mmlong/stats.json`；`data/splits/mmlong_split.json`（doc-level，seed 42）
+
+**真实统计（此前所有估计都要以此为准）**
+
+| 指标 | 数值 |
+|---|---|
+| 题目 / 可答 / 不可答 | 1082 / 859 / 223 |
+| 文档 | 135，平均 48.4 页 |
+| 页码基准 | 0-based（投票 1562:39），`offset=0` 已确认 |
+| 证据模态 text / layout / table / chart / figure / mixed | 135 / 32 / 143 / 107 / 187 / 245 |
+| 证据页可提取（≥50 字符） | **598 / 854 = 70.0%** |
+| 答案逐字出现在证据页 | 207 / 847 = 24.4%（诊断值，受改写/List/图表污染） |
+| dev / test（doc-level, 30/70） | 371 / 711 |
+
+**按模态的可提取率**：text 79.5% · table 86% · chart 72% · mixed 64% · figure 59% · layout 53%。
+
+**验证方式**
+- 46 项单元测试通过；页码投票与人工抽查一致（0-基）；
+- 抽查失败案例确认三类原因：图片型页面（0 字符）、List 型答案、改写式答案；
+- 修正了 3 个真实 bug：PDF 目录 GitHub/HF 布局差异、孤立代理字符导致写盘崩溃、`--raw` 重复拼接 `MMLongBench-Doc`。
+
+**结论 / 决策变化**
+- 采纳 D-011：保留全部可答题，用 `evidence_extractable` 分层，不再硬过滤。
+- 采纳 D-012：PDF 解析必须 PyMuPDF。
+- 原"305 题"估计作废：严格纯文本证据实为 **135 题 / 135 篇中的 60 篇**，但不再作为唯一实验集。
+
+**未解决**
+- MultiFieldQA-en 尚未下载完成（后台进行中）。
+- chunk 的 token 数尚未用 BGE tokenizer 校准。
+
+**下一步**
+1. 完成 MultiFieldQA 预处理 → 两个数据集的 splits 齐备。
+2. 用 BGE tokenizer 校准 `chunk_words`。
+3. 进入 Phase 2：第一次使用 ModelArts（或在本地有卡时本地跑）。
