@@ -1,0 +1,47 @@
+# 5-sample smoke test: proves the whole loop runs before spending GPU hours.
+
+project: LongDocQA
+seed: 42
+
+paths:
+  raw_dir: data/raw
+  processed_dir: data/processed
+  splits_dir: data/splits
+  cache_dir: cache
+  results_dir: results
+  logs_dir: logs
+
+data:
+  chunk_words: 180
+  overlap_words: 30
+  dev_ratio: 0.3
+  limit: 5
+
+retrieval:
+  top_k: 3
+  rrf_c: 60
+  bm25:
+    k1: 1.5
+    b: 0.75
+  embedding_model: BAAI/bge-small-en-v1.5
+  embedding_max_tokens: 512
+  query_instruction: "Represent this sentence for searching relevant passages: "
+
+generation:
+  model: Qwen/Qwen3-4B-Instruct-2507
+  dtype: bfloat16
+  do_sample: false
+  max_new_tokens: 64
+  max_context_tokens: 4096
+  truncation: head
+  batch_size: 1
+
+evaluation:
+  anls_threshold: 0.5
+  refusal_string: "Not answerable"
+  bootstrap_iters: 200
+
+experiment:
+  datasets: [mmlong]
+  methods: [direct, bm25, dense, hybrid]
+  splits: [dev]

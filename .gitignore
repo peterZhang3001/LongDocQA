@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Data (large, re-downloadable; keep stats.json and splits under version control)
+data/raw/
+data/processed/
+!data/processed/**/stats.json
+
+# Caches and run artefacts
+cache/
+results/
+logs/
+figures/*.png
+
+# Model weights
+models/
+*.safetensors
+*.bin
+*.gguf
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# local helper dirs
+.tmp/
+libs/

@@ -1,0 +1,52 @@
+# Default experiment configuration (pre-experiment starting point, NOT final).
+# Frozen values must be written back here before the formal test run.
+
+project: LongDocQA
+seed: 42
+
+paths:
+  raw_dir: data/raw
+  processed_dir: data/processed
+  splits_dir: data/splits
+  cache_dir: cache
+  results_dir: results
+  logs_dir: logs
+
+data:
+  # 180 whitespace words ~ 250 BGE tokens for English prose (D-004)
+  chunk_words: 180
+  overlap_words: 30
+  dev_ratio: 0.3          # doc-level split for MMLongBench-Doc, sample-level for MultiFieldQA
+  mmlong:
+    text_only_filter: true
+    keep_unanswerable: true
+
+retrieval:
+  top_k: 5
+  top_k_grid: [3, 5, 10, 15]
+  rrf_c: 60
+  bm25:
+    k1: 1.5
+    b: 0.75
+  embedding_model: BAAI/bge-small-en-v1.5
+  embedding_max_tokens: 512
+  query_instruction: "Represent this sentence for searching relevant passages: "
+
+generation:
+  model: Qwen/Qwen3-4B-Instruct-2507
+  dtype: bfloat16
+  do_sample: false
+  max_new_tokens: 128
+  max_context_tokens: 8192    # start at 8K, then probe 16K / 32K on the real device
+  truncation: head            # head | uniform ; applied only when the doc does not fit
+  batch_size: 1
+
+evaluation:
+  anls_threshold: 0.5
+  refusal_string: "Not answerable"
+  bootstrap_iters: 2000
+
+experiment:
+  datasets: [mmlong, multifieldqa]
+  methods: [direct, bm25, dense, hybrid]
+  splits: [dev]

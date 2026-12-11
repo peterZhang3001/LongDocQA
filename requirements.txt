@@ -1,0 +1,24 @@
+# LongDocQA runtime dependencies.
+# Python 3.10-3.12 recommended.  The project was developed against the CPU-only
+# path on Python 3.12 and is intended to run on the ModelArts image's Python.
+
+# --- core ---
+torch>=2.3,<2.10
+transformers>=4.53,<5
+accelerate>=0.33
+sentence-transformers>=3.0,<6
+
+# --- data ---
+PyMuPDF>=1.24          # PDF text extraction, keeps page numbers
+numpy>=1.26
+pandas>=2.1
+PyYAML>=6.0
+tqdm>=4.66
+
+# --- dev ---
+pytest>=8.0
+
+# Deliberately NOT used (see docs/DECISIONS.md):
+#   rank_bm25      -> replaced by src/retrievers/bm25.py (unmaintained upstream)
+#   faiss / chroma -> in-document retrieval only, cosine on normalised vectors
+#   langchain ...  -> the assignment scores research design, not framework glue

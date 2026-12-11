@@ -1,0 +1,116 @@
+# ModelArts 使用手册（什么时候用、怎么用、怎么不烧钱）
+
+## 一句话答案
+
+**只有在"需要让 Qwen3-4B 做一次前向"的时候才用 ModelArts。**
+在此之前的所有工作——下载、PDF 解析、筛子集、分块、BM25 索引、指标计算、单元测试——全部在 CPU 上完成，不占加速卡、不产生费用。
+
+具体分界线：
+
+| 阶段 | 是否用 ModelArts | 说明 |
+|---|---|---|
+| Phase 0 环境/骨架/文档 | ❌ | 你现在这台机器就能做，已完成 |
+| Phase 1 数据下载 + 解析 + 分块 + 划分 | ❌（可用 CPU notebook） | 只吃 CPU 和磁盘；下载本身只需要网络 |
+| Phase 2 最小推理闭环（5 条） | ✅ **第一次** | 需要把 8 GB 权重加载进显存 |
+| Phase 3 基线预实验（20 条 × 4） | ✅ | 需要真实延迟/显存数据 |
+| Phase 5 正式实验 | ✅ | 唯一的大头，约 5–10 GPU 小时 |
+| Phase 6 消融/敏感性 | ✅（可大幅离线复用） | 见 `docs/DECISIONS.md` D-007 |
+| Phase 7 写作/画图/答辩 | ❌ | CPU + LaTeX |
+
+## 现在到"第一次上云"之间还差什么
+
+按顺序，全部是 CPU/网络任务：
+
+1. **下载数据**（需要你的网络）：`python scripts/download_data.py --dataset all --mirror hfmirror`
+   - MMLongBench-Doc 约 569 MB（135 个 PDF），LongBench data.zip 约 100 MB。
+2. **预处理并确认子集规模**：`python scripts/prepare_data.py --dataset mmlong`
+   - 产出 `data/processed/mmlong/stats.json`，重点看 `kept`、`kept_dev`、`answer_in_evidence_rate`、`page_offset_applied`。
+   - **如果 `kept_dev < 80`，先不要调任何阈值**，改用 `--dev-ratio 0.4` 或文档级 5-fold CV。
+3. **量一次真实 token 数**：用 BGE tokenizer 与 Qwen tokenizer 各测 20 条样本，校准 `chunk_words=180` 是否真的约 250 token。校准完写回 `configs/default.yaml`。
+4. **冻结 smoke 配置**：`configs/smoke_test.yaml` 已就绪（5 条、K=3）。
+
+只有 1–4 全部有真实输出后，才值得开第一个计费实例。
+
+## 第一次登录 ModelArts 的 30 分钟清单
+
+按顺序执行，每步都有明确的"通过标准"：
+
+```bash
+# 0) 环境自检（先跑这个，再 pip install 任何东西）
+python scripts/check_env.py --out logs/env_check_modelarts.json
+
+#    通过标准：
+#      - python 3.10–3.12
+#      - 至少 1 张卡，显存 >= 16 GB（24 GB 更稳）
+#      - 该卡是 NVIDIA(CUDA) 还是 Ascend(NPU) 必须写清楚
+#      - 磁盘剩余 >= 50 GB
+
+# 1) 若为 CUDA
+pip install -r requirements.txt
+
+# 2) 若为 Ascend，先不要 pip install torch：
+#    使用镜像自带的 torch_npu，然后单测一次
+python -c "import torch, torch_npu; print(torch.__version__, torch.npu.is_available())"
+
+# 3) 复制数据（不要在这里重新下载）
+#    从 OBS 拉取 data/raw 与 data/processed，或直接 scp 上传
+
+# 4) 冒烟：只验证"能加载、能生成、能写 JSONL"
+python scripts/run_experiment.py --config configs/smoke_test.yaml --limit 5
+```
+
+**通过标准**：5 条样本产出 5 行 JSONL，含 `input_tokens / output_tokens / latency / peak_memory`，
+且 `status` 全部为 `ok` 或明确的错误码（不是静默丢失）。
+
+## 实例规格建议
+
+| 项 | 最低 | 建议 | 理由 |
+|---|---|---|---|
+| 加速卡 | 1 × 16 GB | 1 × 24 GB | Qwen3-4B bf16 权重 8 GB；21K token 的 KV cache 约 2.9 GB；32K 时约 4.6 GB |
+| CPU | 4 vCPU | 8 vCPU | PDF 解析与分词都在 CPU |
+| 内存 | 16 GB | 32 GB | 同时载入模型 + 数据管线 |
+| 磁盘 | 50 GB | 100 GB | 569 MB PDF + 8 GB 权重 + 输出 |
+| 卡数 | **1 张足够** | 1 张 | batch=1，greedy；本任务不需要多卡 |
+
+> 不要一上来就申请 A100/8 卡。按上面的核算，4B 模型在 16 GB 卡上就能跑完 21K 上下文的 Direct 基线。
+
+## 时间预算（基于 400 条纯文本子集 + 150 条 MultiFieldQA）
+
+| 环节 | 生成次数（约） | 用时 |
+|---|---|---|
+| 首次加载模型 + 冒烟 | 5 | 20–30 min（含下载权重） |
+| 基线预实验（2 数据集 × 20 条 × 4 方法） | 160 | 30–60 min |
+| 主实验（2 × 5 方法） | 2,750 | 3–5 h |
+| 消融（4 组） | 1,600 | 1.5–2.5 h |
+| 参数敏感性 | 0–500（多数离线复用） | 0–1 h |
+| **合计** | — | **约 10–15 卡·小时** |
+
+建议拆成 **3 个开机窗口**（冒烟 / 预实验+主实验 / 消融），每个窗口结束都把结果落盘再关机。
+
+## 不烧钱的 6 条纪律
+
+1. **不训练、不微调**：全流程冻结参数，没有 optimizer，没有 checkpoint。
+2. **batch=1、greedy**：不做多卡并行、不做投机解码，延迟可测且稳定。
+3. **先冒烟再放量**：任何新配置先跑 `--limit 5`，通过后再全量。
+4. **断点续跑**：`run_id = method + config_hash`，中断后从 JSONL 续跑，不重跑已完成样本。
+5. **结果写持久化盘**（OBS 或挂载盘），不要只留在容器 `/tmp`。
+6. **跑完立刻停止实例**：ModelArts 的 notebook 实例按运行时长计费，不是按调用次数。关机前把 `results/`、`logs/`、`data/processed/` 同步到 OBS。
+
+## 如果拿不到加速卡（降级路径）
+
+按代价从低到高：
+
+1. **CodeLab / 免费 GPU 笔记本**（Colab、Kaggle、矩池云豆子）：本项目只依赖 `transformers`，不依赖 vLLM/FlashAttention，可直接迁移。
+2. **换更小模型做机制验证**：Qwen3-1.7B + 4K 上下文，先验证"路由/检索"的代码正确性与趋势，正式结果仍用 4B。
+3. **纯 CPU 兜底**：只能完成数据、指标、BM25 与离线分析，不能产出生成结果——不可作为最终实验。
+
+无论哪条，**论文里必须写明实际使用的硬件、精度和后端**，因为成本指标（延迟/显存）依赖它。
+
+## 关机前 checklist
+
+- [ ] `results/*.jsonl` 行数 = 预期样本数（无静默丢失）
+- [ ] `logs/` 中有本次运行的 stdout
+- [ ] 配置文件与 `run_id` 已写入 `results/*/meta.json`
+- [ ] 结果已同步到 OBS / 本地
+- [ ] 实例已停止（不是仅关闭网页）
+- [ ] 在 `docs/PROGRESS.md` 记一行：时间、跑了什么、花了几小时、结论
