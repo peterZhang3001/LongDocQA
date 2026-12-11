@@ -99,3 +99,13 @@ python -m unittest discover -s tests -t .     # 46 tests OK
 1. 完成 MultiFieldQA 预处理 → 两个数据集的 splits 齐备。
 2. 用 BGE tokenizer 校准 `chunk_words`。
 3. 进入 Phase 2：第一次使用 ModelArts（或在本地有卡时本地跑）。
+
+## 2026-12-11 · Phase 1 收尾：MultiFieldQA-en
+
+- 下载 LongBench data.zip（113.9 MB，hf-mirror），提取 `multifieldqa_en.jsonl`。
+- 150 条样本，平均 4,538.6 词（≈6K token），答案中位 9 词。
+- 划分 45 dev / 105 test（sample 级，seed 42）。
+- 产物：`data/processed/multifieldqa/` 150 题 + 150 个 chunk 文件（4,762 chunk）。
+
+**Phase 1 状态：完成。** 两个数据集均已生成 `questions.jsonl / docs.jsonl / chunks/ / stats.json / splits/`，
+总计 1,232 题、17,730 个页内 chunk、20.4 MB，可复现命令已写入 README。

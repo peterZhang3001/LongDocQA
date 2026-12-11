@@ -1,0 +1,7 @@
+{
+  "seed": 42,
+  "dev_ratio": 0.3,
+  "unit": "sample",
+  "n_docs": 150,
+  "n_questions": 150
+}
