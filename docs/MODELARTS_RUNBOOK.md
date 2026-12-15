@@ -432,3 +432,32 @@ bash scripts/bootstrap_modelarts.sh 2>&1 | tee logs/bootstrap.log
 ```
 
 bootstrap 会自动：跳过 torch 安装 → hf-mirror 下 Qwen3-4B 与 bge-small → dry-run → 5 题真实 smoke。
+
+---
+
+## 排错：`ImportError: cannot import name 'AttrsDescriptor'`（torch 2.6 + Ascend）
+
+**现象**：`python -c "import torch, torch_npu"` 失败，栈里出现 `triton` 和
+`torch_npu/__init__.py`，提示 `AttrsDescriptor` 无法导入。
+
+**原因**：`torch 2.6.0 + torch_npu 2.6.0` 配套的是 **Triton Ascend 3.2.0**（CANN 8.5.0）；
+而环境里的 `triton` 是 PyPI 3.5+，已经移除了 `AttrsDescriptor`。
+这与 modelscope、项目代码无关。
+
+**修复**（aarch64 有现成 wheel，不用编译）：
+
+```bash
+python -m pip uninstall -y triton triton-ascend
+python -m pip install "triton-ascend==3.2.0" -i https://pypi.tuna.tsinghua.edu.cn/simple
+python -c "import torch, torch_npu, triton; print(torch.__version__, torch.npu.is_available(), torch.npu.device_count(), triton.__version__)"
+```
+
+期望输出：`2.6.0 True 1 3.2.0`。
+
+**说明**：
+- `triton-ascend` 的导入模块名就是 `triton`，会替换掉 PyPI 的 `triton`，所以必须先卸载再装。
+- 兼容矩阵（Triton Ascend / PyTorch / torch_npu / CANN）：
+  <https://triton-ascend.readthedocs.io/en/latest/_sources/release_note.md>
+- 不要 `pip install torch`，也不要升级 `torch_npu`。
+- `bootstrap_modelarts.sh` 的 2b 步已自动检测并修复（仅当 torch 导入失败且 torch_npu 为 2.6.x）。
+- Notebook 第 2 格现在在**子进程**里验证 torch/torch_npu/triton，不会污染当前内核。

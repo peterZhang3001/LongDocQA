@@ -159,3 +159,10 @@ python scripts/run_experiment.py ... --dataset multifieldqa --limit 2 --dry-run 
 - 显存足够：8K 上下文约需 9.1 GB，32K 约 12.5 GB。
 - 修正：之前文档默认"64 GB 级"是错的，实际 32 GB；结论（单卡够用）不变。
 - notebook 新增模型下载格；bootstrap 改为无条件安装 modelscope（原来只在 Qwen 缺失分支安装，若 Qwen 已有而 bge 缺失会静默失败）。
+
+## 2026-12-15 · 根因确认：PyPI triton 与 torch_npu 2.6.0 不兼容
+
+- 报错 `cannot import name 'AttrsDescriptor'` 来自 `triton` 3.5+，torch 2.6 需要 Triton Ascend 3.2.0（aarch64 wheel 在 PyPI 有）。
+- modelscope 与此无关；之前的 `TORCH_LIBRARY triton` 是 torch 导入失败后的二次导入假象。
+- 修复：卸载 `triton`，安装 `triton-ascend==3.2.0`。
+- bootstrap 加 2b 自动修复；notebook 依赖格改为子进程探测。

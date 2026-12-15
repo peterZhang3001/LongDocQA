@@ -55,6 +55,32 @@ for m in ("torch","transformers","sentence_transformers","fitz","yaml"):
         print(f"  {m:22s} MISSING ({type(e).__name__})")
 EOF
 
+if [ "$IS_NPU" = "1" ]; then
+  banner "2b. Ascend triton / torch_npu compatibility"
+  # torch_npu 2.6.0 needs triton-ascend==3.2.0 (CANN 8.5.0). A plain PyPI
+  # triton>=3.3 removes AttrsDescriptor and 'import torch' fails.
+  if ! $PY -c "import torch, torch_npu" >/dev/null 2>&1; then
+    TORCH_NPU_VER=$($PY - <<'EOF'
+import importlib.metadata as md
+for name in ("torch_npu", "torch-npu"):
+    try:
+        print(md.version(name)); break
+    except Exception:
+        pass
+EOF
+)
+    echo "torch import failed; torch_npu=$TORCH_NPU_VER"
+    case "$TORCH_NPU_VER" in
+      2.6*)
+        echo "installing triton-ascend==3.2.0 (matches torch_npu 2.6.0 / CANN 8.5)"
+        $PY -m pip uninstall -y triton triton-ascend >/dev/null 2>&1 || true
+        $PY -m pip install -q "triton-ascend==3.2.0" -i "$MIRROR" || true
+        ;;
+    esac
+  fi
+  $PY -c "import torch, torch_npu, triton; print('  torch', torch.__version__, '| torch_npu', torch_npu.__version__, '| triton', triton.__version__, '| npu', torch.npu.is_available())" || true
+fi
+
 banner "3. model download (hf-mirror first, ModelScope fallback)"
 export HF_ENDPOINT=${HF_ENDPOINT:-https://hf-mirror.com}
 if [ ! -f "models/Qwen3-4B-Instruct-2507/config.json" ]; then
