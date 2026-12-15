@@ -475,3 +475,19 @@ python -c "import torch, torch_npu, triton; print(torch.__version__, torch.npu.i
   python -m pip install -U --force-reinstall cryptography -i https://pypi.tuna.tsinghua.edu.cn/simple
   ```
 - 不要在老 notebook 单元格里运行 `pip install modelscope`；用新包里的 4.5 格或 bootstrap。
+
+---
+
+## 排错：`EOFError: marshal data too short`（导入 src 模块时）
+
+- **原因**：`__pycache__/*.pyc` 损坏（通常是传输中断、磁盘写满或旧字节码残留），与源码无关。
+- **处理**：清掉所有字节码后重跑：
+  ```bash
+  cd /home/ma-user/work
+  find . -name "__pycache__" -type d -prune -exec rm -rf {} +
+  find . -name "*.pyc" -delete
+  python scripts/run_experiment.py --config configs/smoke_test.yaml \
+      --dataset mmlong --split dev --limit 5 --dry-run --methods direct bm25 dense hybrid
+  ```
+- `bootstrap_modelarts.sh` 的 3b 步已自动清缓存。
+- 若同时伴随下载失败，先 `df -h .` 看磁盘是否已满（Qwen 约 8 GB）。

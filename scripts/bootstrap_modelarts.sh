@@ -113,6 +113,10 @@ except Exception as e:
 EOF
 fi
 
+banner "3b. clean bytecode caches"
+find src scripts tests -name "__pycache__" -type d -prune -exec rm -rf {} + 2>/dev/null || true
+find src scripts tests -name "*.pyc" -delete 2>/dev/null || true
+
 banner "4. dry run (no model, validates the whole loop)"
 $PY scripts/run_experiment.py --config configs/smoke_test.yaml \
     --dataset mmlong --split dev --limit 5 --dry-run \
