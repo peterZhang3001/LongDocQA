@@ -531,3 +531,21 @@ ls -lh models/Qwen3-4B-Instruct-2507/config.json models/bge-small-en-v1.5/config
 df -h /home/ma-user/work
 ```
 `bootstrap_modelarts.sh` 的 0b 步会在剩余空间 < 12 GB 时给出告警。
+
+---
+
+## 修复：汇总表 latency=0 / score=0（dry-run 记录被当成真实结果）
+
+- **现象**：4 方法 × 5 题汇总表 `mean_latency=0.0`、`mean_score=0.0`、`errors=0`。
+- **原因**：`run_id` 的 config hash 没有包含 `dry_run`，之前 `--dry-run` 的 5 条 stub 记录写进了
+  同一目录；之后真实运行按 resume 逻辑全部跳过，表格读到的仍是 stub 数据。
+- **修复**（`scripts/run_experiment.py`）：config hash 加入 `dry_run` 与 `max_new_tokens`，
+  dry-run 与真实运行从此使用不同目录；notebook 第 7 格只汇总 `dry_run=False` 的记录。
+- **处理**：旧 `results/` 里只有 stub 记录，删除后重跑真实 smoke：
+  ```bash
+  rm -rf results
+  python scripts/run_experiment.py --config configs/smoke_test.yaml \
+      --dataset mmlong --split dev --limit 5 \
+      --methods direct bm25 dense hybrid
+  ```
+- 真实运行的 `generation_time` 应为 0.x–数秒；若仍为 0，检查命令是否带了 `--dry-run`。

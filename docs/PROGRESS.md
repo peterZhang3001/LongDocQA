@@ -166,3 +166,9 @@ python scripts/run_experiment.py ... --dataset multifieldqa --limit 2 --dry-run 
 - modelscope 与此无关；之前的 `TORCH_LIBRARY triton` 是 torch 导入失败后的二次导入假象。
 - 修复：卸载 `triton`，安装 `triton-ascend==3.2.0`。
 - bootstrap 加 2b 自动修复；notebook 依赖格改为子进程探测。
+
+## 2026-12-15 · 修复：dry-run 与真实运行共用 run_id
+
+- 用户汇总表 latency=0、score=0，原因是 run_id 未包含 dry_run，真实运行被续跑逻辑全部跳过。
+- 修复：config hash 增加 dry_run、max_new_tokens；notebook 汇总过滤 dry_run=False。
+- 旧 results 均为 stub，需删除后重跑真实 smoke（尚未拿到真实推理结果）。

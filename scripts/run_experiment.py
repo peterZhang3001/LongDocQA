@@ -215,7 +215,11 @@ def main() -> int:
         "rrf_c": (cfg.get("retrieval", {}) or {}).get("rrf_c"),
         "chunk_words": (cfg.get("data", {}) or {}).get("chunk_words"),
         "max_ctx": (cfg.get("generation", {}) or {}).get("max_context_tokens"),
+        "max_new_tokens": (cfg.get("generation", {}) or {}).get("max_new_tokens"),
         "trunc": (cfg.get("generation", {}) or {}).get("truncation"),
+        # dry-run must never share a run_id with a real run: otherwise resume
+        # treats stub records as "already done" and the real model is skipped.
+        "dry_run": bool(args.dry_run),
     })
 
     summaries = []
