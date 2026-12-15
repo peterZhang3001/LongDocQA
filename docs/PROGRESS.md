@@ -142,3 +142,13 @@ python scripts/run_experiment.py ... --dataset multifieldqa --limit 2 --dry-run 
 **未解决**
 - chunk 的 token 数仍未用 BGE tokenizer 校准（等真实环境）。
 - 路由/验证模块（CEBR）尚未实现，按计划等 baseline 真实失败案例出来再定。
+
+---
+
+## 2026-12-15 · Ascend NPU 适配（ModelArts snt9b）
+
+- **硬件确认**：用户提供的规格全部是华为 Ascend 910B（snt9b1/b2/b3），不是 NVIDIA。
+- **改动**：`generator.py` 显式识别 `torch.npu`、绕开 `device_map="auto"`；`utils.py` 加 NPU 随机种子；`check_env.py` 报告 NPU 型号/显存；`bootstrap_modelarts.sh` 在昇腾上跳过 torch 安装；notebook 第 2/5 格适配 NPU。
+- **实测（本机 CPU）**：60 tests OK；`detect_device() == 'cpu'`；`check_env.py` 输出 `npu: none detected`；dry-run 1/1 ok。
+- **未在真实 NPU 上验证**：显存数字、加载耗时、吞吐都要等 smoke 结果。`torch.npu` 调用均有 try/except 保护。
+- **选卡建议**：1×snt9b1，¥18.682/h，¥300 ≈ 16 h；预估总花费 ¥183–264。

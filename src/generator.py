@@ -5,8 +5,11 @@ Two implementations with the same interface:
   * StubGenerator - deterministic, no torch; used by `--dry-run` to validate the
                     whole experiment loop before spending GPU hours
 
-Nothing here is specific to NVIDIA: we never import torch_npu explicitly, we
-just use `device_map="auto"` and let the installed torch build pick the device.
+Device handling is explicit.  On an Ascend NPU (ModelArts `snt9b*`) the
+`torch_npu` extension registers `torch.npu`; we then load the weights without
+`device_map` and move the model to `npu:0`, because `device_map="auto"` does
+not reliably place models on NPU across transformers/accelerate versions.
+NVIDIA CUDA and plain CPU keep the original `device_map` path.
 """
 from __future__ import annotations
 
@@ -24,6 +27,36 @@ class GenerationResult:
     generation_time: float = 0.0
     peak_memory_gb: float | None = None
     backend: str = "stub"
+
+
+def ensure_torch_npu() -> None:
+    """Make `torch.npu` available when running on an Ascend image."""
+    try:
+        import torch  # noqa: F401
+
+        if hasattr(torch, "npu"):
+            return
+        import torch_npu  # noqa: F401
+    except Exception:
+        pass
+
+
+def detect_device() -> str:
+    """Return 'npu:0', 'cuda:0' or 'cpu' for this process.
+
+    Ascend is checked first: ModelArts snt9b images expose `torch.npu`, and a
+    machine with both backends is not expected in this project.
+    """
+    ensure_torch_npu()
+    try:
+        import torch
+    except ImportError:
+        return "cpu"
+    if hasattr(torch, "npu") and torch.npu.is_available():
+        return "npu:0"
+    if torch.cuda.is_available():
+        return "cuda:0"
+    return "cpu"
 
 
 def _sync_if_needed() -> None:
@@ -48,6 +81,9 @@ def _reset_peak() -> None:
 
         if torch.cuda.is_available():
             torch.cuda.reset_peak_memory_stats()
+            return
+        if hasattr(torch, "npu") and torch.npu.is_available():
+            torch.npu.reset_peak_memory_stats()
     except Exception:
         pass
 
@@ -121,6 +157,7 @@ class HFGenerator(BaseGenerator):
         self.dtype = dtype
         self.device_map = device_map or "auto"
         self.trust_remote_code = trust_remote_code
+        self.device = "cpu"
         self._tok = None
         self._model = None
 
@@ -137,12 +174,36 @@ class HFGenerator(BaseGenerator):
 
         self._tok = AutoTokenizer.from_pretrained(
             self.model_name, trust_remote_code=self.trust_remote_code)
-        self._model = AutoModelForCausalLM.from_pretrained(
-            self.model_name,
-            torch_dtype=torch_dtype,
-            device_map=self.device_map,
-            trust_remote_code=self.trust_remote_code,
-        )
+
+        device = detect_device()
+        self.device = device
+        if device.startswith("npu"):
+            # device_map="auto" is unreliable on Ascend; load on CPU then move.
+            self._model = AutoModelForCausalLM.from_pretrained(
+                self.model_name,
+                torch_dtype=torch_dtype,
+                trust_remote_code=self.trust_remote_code,
+            )
+            self._model = self._model.to(device)
+            self.backend = "hf_npu"
+        else:
+            try:
+                self._model = AutoModelForCausalLM.from_pretrained(
+                    self.model_name,
+                    torch_dtype=torch_dtype,
+                    device_map=self.device_map,
+                    trust_remote_code=self.trust_remote_code,
+                )
+            except Exception as exc:  # no accelerate, or device_map unsupported
+                print(f"[HFGenerator] device_map={self.device_map!r} failed ({exc}); "
+                      f"loading then moving to {device}")
+                self._model = AutoModelForCausalLM.from_pretrained(
+                    self.model_name,
+                    torch_dtype=torch_dtype,
+                    trust_remote_code=self.trust_remote_code,
+                )
+                self._model = self._model.to(device)
+            self.backend = "hf_cuda" if device.startswith("cuda") else "hf"
         self._model.eval()
         return self
 
@@ -191,7 +252,7 @@ class HFGenerator(BaseGenerator):
             output_tokens=int(len(new_tokens)),
             generation_time=gen_time,
             peak_memory_gb=_peak_memory_gb(),
-            backend="hf",
+            backend=self.backend,
         )
 
 

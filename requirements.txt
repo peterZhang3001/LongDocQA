@@ -3,6 +3,8 @@
 # path on Python 3.12 and is intended to run on the ModelArts image's Python.
 
 # --- core ---
+# Ascend (ModelArts snt9b*) images ship a matched torch + torch_npu pair:
+# do NOT pip-install this torch line there (bootstrap_modelarts.sh strips it).
 torch>=2.3,<2.10
 transformers>=4.53,<5
 accelerate>=0.33

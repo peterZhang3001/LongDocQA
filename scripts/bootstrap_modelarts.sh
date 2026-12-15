@@ -29,7 +29,20 @@ banner "1. python environment"
 $PY scripts/check_env.py --out "$LOG_DIR/env_check_modelarts.json" || true
 
 banner "2. dependencies"
-$PY -m pip install -q -r requirements.txt -i "$MIRROR" || {
+# On Ascend the image ships torch + torch_npu as a matched pair.  Installing the
+# PyPI torch wheel would replace it and break NPU support, so drop that line.
+IS_NPU=0
+if command -v npu-smi >/dev/null 2>&1 || $PY -c "import torch_npu" >/dev/null 2>&1; then
+  IS_NPU=1
+fi
+if [ "$IS_NPU" = "1" ]; then
+  echo "Ascend detected: keep image torch/torch_npu, skip torch from requirements"
+  grep -vE '^[[:space:]]*torch([<>=!]|$)' requirements.txt > "$LOG_DIR/requirements_no_torch.txt"
+  REQ="$LOG_DIR/requirements_no_torch.txt"
+else
+  REQ=requirements.txt
+fi
+$PY -m pip install -q -r "$REQ" -i "$MIRROR" || {
   echo "pip install failed; if the image already has torch/transformers, continue anyway"
 }
 $PY - <<'EOF'

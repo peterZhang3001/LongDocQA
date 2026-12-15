@@ -100,18 +100,41 @@ def detect_gpu() -> dict:
                     gpus.append({"backend": "nvidia-smi", "index": parts[0],
                                  "name": parts[1], "vram_gb": vram})
 
+    npus: list[dict] = []
+    try:
+        import torch  # type: ignore
+
+        if not hasattr(torch, "npu"):
+            try:
+                import torch_npu  # type: ignore  # noqa: F401
+            except Exception:
+                pass
+        if hasattr(torch, "npu") and torch.npu.is_available():
+            for i in range(torch.npu.device_count()):
+                props = torch.npu.get_device_properties(i)
+                npus.append({
+                    "backend": "npu",
+                    "index": i,
+                    "name": getattr(props, "name", "Ascend"),
+                    "vram_gb": round(props.total_memory / 1024 ** 3, 1),
+                })
+    except Exception:
+        pass
+
     npu = _run(["npu-smi", "info", "-t", "board", "-i", "0"])
     return {
         "gpus": gpus,
-        "has_npu": npu is not None,
+        "npus": npus,
+        "has_npu": bool(npus) or npu is not None,
         "npu_smi_excerpt": (npu or "")[:400] if npu else None,
         "cuda_visible_devices": os.environ.get("CUDA_VISIBLE_DEVICES"),
+        "ascend_rt_visible_devices": os.environ.get("ASCEND_RT_VISIBLE_DEVICES"),
     }
 
 
 def check_packages() -> dict:
     wanted = [
-        "torch", "transformers", "sentence_transformers", "accelerate",
+        "torch", "torch_npu", "transformers", "sentence_transformers", "accelerate",
         "fitz", "numpy", "pandas", "yaml", "datasets", "pytest",
     ]
     found: dict[str, str | None] = {}
@@ -205,8 +228,13 @@ def main() -> int:
             print(f"gpu         : [{g['index']}] {g['name']}  {g['vram_gb']} GB  ({g['backend']})")
     else:
         print("gpu         : none detected")
-    if acc["has_npu"]:
-        print("npu         : npu-smi detected (Ascend)")
+    if acc.get("npus"):
+        for n in acc["npus"]:
+            print(f"npu         : [{n['index']}] {n['name']}  {n['vram_gb']} GB  (torch.npu)")
+    elif acc["has_npu"]:
+        print("npu         : npu-smi detected (Ascend); torch.npu unavailable")
+    else:
+        print("npu         : none detected")
     missing = [k for k, v in report["packages"].items() if v is None]
     print(f"packages    : {sum(v is not None for v in report['packages'].values())}"
           f"/{len(report['packages'])} present")

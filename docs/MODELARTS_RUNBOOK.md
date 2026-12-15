@@ -202,3 +202,57 @@ results/mmlong_direct_*/predictions.jsonl
 | 7 | 4 方法 × 5 题 + 表格 | ❌ |
 
 **建议顺序**：先在不计费的 CPU 实例上把 1–4 格跑通，再开卡跑 5–7 格。
+
+---
+
+# Ascend NPU 适配与选卡（2026-12-15）
+
+## 1. 代码已做的适配
+
+| 文件 | 改动 |
+|---|---|
+| `src/generator.py` | 新增 `ensure_torch_npu()` / `detect_device()`；检测到 `torch.npu` 时**不用 `device_map="auto"`**，而是 CPU 加载后 `.to("npu:0")`；显存峰值改用 `torch.npu.max_memory_allocated()`；`backend` 记为 `hf_npu` |
+| `src/utils.py` | `seed_everything` 增加 `torch.npu.manual_seed_all` |
+| `scripts/check_env.py` | 报告新增 `npus`（型号/显存）、`ascend_rt_visible_devices`、`torch_npu` 包 |
+| `scripts/bootstrap_modelarts.sh` | 识别到昇腾后**自动剔除 requirements 里的 torch 行**，保留镜像自带的 torch + torch_npu |
+| `notebooks/LongDocQA_Phase2.ipynb` | 第 2 格增加 NPU 探测，第 5 格显示 NPU 显存 |
+
+## 2. 为什么不用 `device_map="auto"`
+
+`accelerate` 对 NPU 的自动放置依赖版本组合，在 ModelArts 镜像上不保证生效。显式 `torch.npu` 检测 + `.to("npu:0")` 只依赖 torch_npu，确定性强；4B 模型单卡完全放得下，不需要分片。
+
+## 3. 选卡结论：`modelarts.bm.npu.arm.1snt9b1`（1 × Ascend 910B，¥18.682/小时）
+
+- 单卡即可放下 Qwen3-4B（bf16 ≈ 8 GB）+ 21K 上下文 KV，不需要多卡。
+- 本项目逐题串行推理，多卡不会降低单题成本，只会按小时线性加价。
+- ¥300 代金券 ≈ **16.0 小时**。
+- 2 卡只用来并行不同方法时可以省一半墙钟时间，但总花费不变；本预算下没有收益，反而增加同步复杂度。
+
+## 4. 300 元预算分配（按 1×snt9b1）
+
+| 阶段 | 调用量 | 估算时长 | 费用 |
+|---|---|---|---|
+| 冒烟（env + 加载 + 5 题） | 20 次 | 0.5–1 h | ¥10–19 |
+| 4 基线 × 1082 题（MMLong） | 4,328 | 4.8–7.2 h | ¥90–135 |
+| 4 基线 × 150 题（MultiFieldQA） | 600 | 0.4–0.7 h | ¥8–13 |
+| CEBR 测试集（711） | 711 | 0.8–1.2 h | ¥15–22 |
+| 消融（300 题子集 × 4 变体） | 1,200 | 1.3–2.0 h | ¥25–37 |
+| 加载/嵌入/重跑缓冲 | — | 2–3 h | ¥37–56 |
+| **合计** | **≈6,839** | **9.8–14.1 h** | **¥183–264** |
+
+估算基于每调用 4–6 s；**以 smoke 实测 `generation_time` 为准**再决定是否砍规模。
+
+## 5. 上机前 30 秒自检
+
+```bash
+python -c "import torch, torch_npu; print(torch.__version__, torch.npu.is_available(), torch.npu.device_count())"
+npu-smi info
+```
+
+必须看到 `True`。若 `torch_npu` 不存在，先换一个带 CANN 的 PyTorch 镜像，不要 `pip install torch`。
+
+## 6. 止损规则
+
+- smoke 平均 `generation_time` > 6 s → 正式主实验只跑 test split（711 题），或把 direct 上下文降到 8K。
+- 任何一步报错先停实例，别带着错烧卡时。
+- 跑完立刻停止 Notebook 实例；数据在 OBS/EVS 不会丢。
