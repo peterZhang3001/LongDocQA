@@ -491,3 +491,43 @@ python -c "import torch, torch_npu, triton; print(torch.__version__, torch.npu.i
   ```
 - `bootstrap_modelarts.sh` 的 3b 步已自动清缓存。
 - 若同时伴随下载失败，先 `df -h .` 看磁盘是否已满（Qwen 约 8 GB）。
+
+---
+
+## 排错：`OSError: [Errno 28] No space left on device`（写 results/models）
+
+**原因**：Notebook 的 EVS 盘（挂在 `/home/ma-user/work`）容量不足。创建时若选了最小 5 GB，
+Qwen3-4B 的 8 GB 权重都放不下；下载中断的残留还会顺带造成 `.pyc` 损坏、bge 下载失败。
+
+**确认**：
+```bash
+df -h /home/ma-user/work
+du -sh /home/ma-user/work/* 2>/dev/null | sort -h
+```
+
+**扩容（不停机，运行中可做）**：
+ModelArts 控制台 → Notebook → 实例详情 → 存储 / EVS 容量 → **扩容**，单次最大 +100 GB。
+本项目建议扩到 **20–30 GB**（模型 8 GB + bge 0.13 GB + 数据/结果/缓存）。
+参考：<https://support.huaweicloud.com/usermanual-standard-modelarts/modelarts_30_0040.html>
+注意 EVS 按容量计费，扩容后容量持续生效（不会自动缩回），按需选择大小。
+
+**扩容后**（旧下载可能是截断的，直接清掉重下）：
+```bash
+cd /home/ma-user/work
+rm -rf models/Qwen3-4B-Instruct-2507 models/bge-small-en-v1.5 ~/.cache/huggingface
+find . -name "__pycache__" -type d -prune -exec rm -rf {} +
+export HF_ENDPOINT=https://hf-mirror.com
+python - <<'EOF'
+from huggingface_hub import snapshot_download
+for mid, local in [
+    ("Qwen/Qwen3-4B-Instruct-2507", "models/Qwen3-4B-Instruct-2507"),
+    ("BAAI/bge-small-en-v1.5", "models/bge-small-en-v1.5"),
+]:
+    print("downloading", mid, flush=True)
+    snapshot_download(repo_id=mid, local_dir=local)
+    print("ok", local, flush=True)
+EOF
+ls -lh models/Qwen3-4B-Instruct-2507/config.json models/bge-small-en-v1.5/config.json
+df -h /home/ma-user/work
+```
+`bootstrap_modelarts.sh` 的 0b 步会在剩余空间 < 12 GB 时给出告警。

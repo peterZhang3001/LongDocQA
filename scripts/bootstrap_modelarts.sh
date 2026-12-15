@@ -25,6 +25,13 @@ $PY -V
 free -g 2>/dev/null | head -2 || true
 df -h . | tail -1 || true
 
+banner "0b. disk space"
+AVAIL_G=$(df -BG --output=avail . 2>/dev/null | tail -1 | tr -dc '0-9')
+if [ -n "$AVAIL_G" ] && [ "$AVAIL_G" -lt 12 ]; then
+  echo "WARNING: only ${AVAIL_G} GB free in $(pwd). Qwen3-4B needs ~8 GB, plus bge and outputs."
+  echo "Expand the EVS disk in the ModelArts console: Notebook details -> storage -> expand."
+fi
+
 banner "1. python environment"
 $PY scripts/check_env.py --out "$LOG_DIR/env_check_modelarts.json" || true
 
