@@ -172,3 +172,15 @@ python scripts/run_experiment.py ... --dataset multifieldqa --limit 2 --dry-run 
 - 用户汇总表 latency=0、score=0，原因是 run_id 未包含 dry_run，真实运行被续跑逻辑全部跳过。
 - 修复：config hash 增加 dry_run、max_new_tokens；notebook 汇总过滤 dry_run=False。
 - 旧 results 均为 stub，需删除后重跑真实 smoke（尚未拿到真实推理结果）。
+
+---
+
+## 2026-12-15 · 首次 100 题 pilot（default 配置）与预算修正
+
+- 8K 默认下 direct 对长文档截断 62%（truncation_ratio=0.62），确认 8K 对 direct 不公平。
+- 统计全量文档长度：8K 完整覆盖 38.3% 题、32K 85%、64K 93%。
+- 改成 `max_context_tokens: 32768`（D-013）；新增 CLI `--max-context/--max-new-tokens/--only` 便于探针。
+- 修 `parse_output` 对空引用 `[Pages: ]` 的处理（拒答判定正确）。
+- 发现 28 篇文档无可提取文本（253 题，全部不可提取）；属数据限制，报告时单列。
+- notebook 第 8/9 节改为 32K pilot（输出 `results_pilot32k/`），新增 64K 长文档探针。
+- 8K pilot 的逐题结果已留存（`results_pilot/`），后续作为上下文预算消融的一档。

@@ -37,7 +37,10 @@ generation:
   dtype: bfloat16
   do_sample: false
   max_new_tokens: 128
-  max_context_tokens: 8192    # start at 8K, then probe 16K / 32K on the real device
+  # 8K fits only 38.3% of MMLong questions' documents, 16K fits 66.8%, 32K fits
+  # 84.7%.  The main runs use 32K so "Direct" is really long-context; 8K/16K
+  # become context-budget ablations (D-013).
+  max_context_tokens: 32768
   truncation: head            # head | uniform ; applied only when the doc does not fit
   batch_size: 1
 

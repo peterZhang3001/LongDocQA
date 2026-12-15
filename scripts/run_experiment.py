@@ -187,23 +187,40 @@ def main() -> int:
     ap.add_argument("--split", choices=["dev", "test", "all"], default="dev")
     ap.add_argument("--methods", nargs="+", default=["direct", "bm25", "dense", "hybrid"])
     ap.add_argument("--limit", type=int, default=0, help="first N questions only")
+    ap.add_argument("--only", default="",
+                    help="keep only questions whose sample_id/doc_id contains this substring")
+    ap.add_argument("--max-context", type=int, default=0,
+                    help="override generation.max_context_tokens (for budget probes)")
+    ap.add_argument("--max-new-tokens", type=int, default=0,
+                    help="override generation.max_new_tokens")
     ap.add_argument("--dry-run", action="store_true", help="stub generator, no model, no GPU")
     ap.add_argument("--out-dir", default="results")
     ap.add_argument("--debug", action="store_true")
     args = ap.parse_args()
 
     cfg = load_config(ROOT / args.config)
+    if args.max_context:
+        cfg.setdefault("generation", {})["max_context_tokens"] = int(args.max_context)
+    if args.max_new_tokens:
+        cfg.setdefault("generation", {})["max_new_tokens"] = int(args.max_new_tokens)
     processed = ROOT / str((cfg.get("paths", {}) or {}).get("processed_dir", "data/processed"))
     out_root = ROOT / args.out_dir
 
     questions = load_questions(args.dataset, args.split, processed)
+    if args.only:
+        questions = [q for q in questions
+                     if args.only in str(q.get("sample_id", ""))
+                     or args.only in str(q.get("doc_id", ""))]
     if args.limit:
         questions = questions[: args.limit]
     if not questions:
         log(f"no questions for {args.dataset}/{args.split}")
         return 1
 
-    log(f"config={args.config} dataset={args.dataset} split={args.split} n={len(questions)} dry_run={args.dry_run}")
+    gen_cfg = cfg.get("generation", {}) or {}
+    log(f"config={args.config} dataset={args.dataset} split={args.split} n={len(questions)} "
+        f"dry_run={args.dry_run} max_ctx={gen_cfg.get('max_context_tokens')} "
+        f"max_new_tokens={gen_cfg.get('max_new_tokens')}")
     generator = build_generator(cfg, dry_run=args.dry_run)
     kit = RetrieverKit(cfg, dry_run=args.dry_run, cache_dir=ROOT / str(
         (cfg.get("paths", {}) or {}).get("cache_dir", "cache")))

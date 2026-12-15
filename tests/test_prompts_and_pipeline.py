@@ -30,6 +30,11 @@ class TestParseOutput(unittest.TestCase):
     def test_refusal_without_pages(self):
         self.assertTrue(parse_output("Not answerable")["refused"])
 
+    def test_refusal_with_empty_pages(self):
+        r = parse_output("Not answerable [Pages: ]")
+        self.assertTrue(r["refused"])
+        self.assertEqual(r["answer"], REFUSAL)
+
     def test_answer_prefix_stripped(self):
         r = parse_output("Answer: Berlin [Pages: 2]")
         self.assertEqual(r["answer"], "Berlin")

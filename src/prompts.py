@@ -38,6 +38,7 @@ TEMPLATE = (
 
 _CITE_RE = re.compile(r"\[\s*pages?\s*:?\s*([0-9][0-9,\s\-]*)\]", re.IGNORECASE)
 _BARE_PAGES_RE = re.compile(r"\bpages?\s*:?\s*([0-9][0-9,\s\-]*)\b", re.IGNORECASE)
+_EMPTY_CITE_RE = re.compile(r"\[\s*pages?\s*:?\s*\]", re.IGNORECASE)
 
 
 def build_prompt(question: str, context: str, system: str = SYSTEM) -> str:
@@ -77,6 +78,9 @@ def parse_output(text: str) -> dict:
                 break
 
     answer = _CITE_RE.sub("", body)
+    # Models sometimes emit an empty citation marker ("[Pages: ]"); strip it so
+    # refusal detection and answer scoring see the bare answer.
+    answer = _EMPTY_CITE_RE.sub("", answer)
     answer = _BARE_PAGES_RE.sub("", answer).strip().strip(".")
 
     refused = answer.strip().lower().rstrip(".") == REFUSAL.lower()

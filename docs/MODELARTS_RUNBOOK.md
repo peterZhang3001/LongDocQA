@@ -549,3 +549,39 @@ df -h /home/ma-user/work
       --methods direct bm25 dense hybrid
   ```
 - 真实运行的 `generation_time` 应为 0.x–数秒；若仍为 0，检查命令是否带了 `--dry-run`。
+
+---
+
+## 2026-12-15 · 32K 预算与探针命令
+
+pilot 100 题（8K）后确认 direct 截断严重；默认改为 32K。重跑 pilot：
+
+```bash
+python scripts/run_experiment.py --config configs/default.yaml \
+    --dataset mmlong --split dev --limit 100 \
+    --methods direct bm25 dense hybrid --out-dir results_pilot32k
+```
+
+上下文预算消融（同一批题，只改预算）：
+
+```bash
+python scripts/run_experiment.py --config configs/default.yaml \
+    --dataset mmlong --split dev --limit 100 \
+    --methods direct --max-context 8192 --out-dir results_budget8k
+python scripts/run_experiment.py --config configs/default.yaml \
+    --dataset mmlong --split dev --limit 100 \
+    --methods direct --max-context 16384 --out-dir results_budget16k
+```
+
+64K 显存探针（1 题、最长文档 mmdetection 175K token，只跑 direct）：
+
+```bash
+python scripts/run_experiment.py --config configs/default.yaml \
+    --dataset mmlong --split dev --only mmdetection-readthedocs-io-en-v2.18.0.pdf \
+    --limit 1 --methods direct --max-context 65536 --out-dir results_probe64k
+```
+
+期望：`input_tokens` ≈ 65536+、`peak_device_memory` ≈ 17–20 GB、`status=ok`；OOM 就保持 32K。
+
+**注意**：`--only` 是子串匹配 sample_id/doc_id；`--max-context` 会写入 config hash，
+所以同一目录下 8K/16K/32K 的结果是不同 run_id，不会互相 resume。
