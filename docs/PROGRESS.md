@@ -152,3 +152,10 @@ python scripts/run_experiment.py ... --dataset multifieldqa --limit 2 --dry-run 
 - **实测（本机 CPU）**：60 tests OK；`detect_device() == 'cpu'`；`check_env.py` 输出 `npu: none detected`；dry-run 1/1 ok。
 - **未在真实 NPU 上验证**：显存数字、加载耗时、吞吐都要等 smoke 结果。`torch.npu` 调用均有 try/except 保护。
 - **选卡建议**：1×snt9b1，¥18.682/h，¥300 ≈ 16 h；预估总花费 ¥183–264。
+
+## 2026-12-15 · 实机信息回传：1×910B4 / 32 GB / PyTorch 2.6.0
+
+- npu-smi 显示 HBM 32768 MB，空闲占用 2.9 GB，无残留进程。
+- 显存足够：8K 上下文约需 9.1 GB，32K 约 12.5 GB。
+- 修正：之前文档默认"64 GB 级"是错的，实际 32 GB；结论（单卡够用）不变。
+- notebook 新增模型下载格；bootstrap 改为无条件安装 modelscope（原来只在 Qwen 缺失分支安装，若 Qwen 已有而 bge 缺失会静默失败）。

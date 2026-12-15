@@ -256,3 +256,34 @@ npu-smi info
 - smoke 平均 `generation_time` > 6 s → 正式主实验只跑 test split（711 题），或把 direct 上下文降到 8K。
 - 任何一步报错先停实例，别带着错烧卡时。
 - 跑完立刻停止 Notebook 实例；数据在 OBS/EVS 不会丢。
+
+---
+
+# 实机环境记录（2026-12-15，用户 ModelArts）
+
+```
+NPU: 1 x Ascend 910B4, HBM 32768 MB (32 GB), 空闲时系统占用 ~2.9 GB
+镜像: PyTorch-2.6.0 (conda env), npu-smi 25.5.1, CANN 随镜像
+未发现运行中的 NPU 进程
+```
+
+## 显存预算（Qwen3-4B, bf16, 36 层 / 8 KV heads / head_dim 128）
+
+每 token KV ≈ 2 × 36 × 8 × 128 × 2 B ≈ 144 KB：
+
+| 上下文 | KV | 模型 | 合计 |
+|---|---|---|---|
+| 8K | 1.1 GB | 8 GB | ~9.1 GB |
+| 16K | 2.3 GB | 8 GB | ~10.3 GB |
+| 32K | 4.5 GB | 8 GB | ~12.5 GB |
+| 64K | 9.0 GB | 8 GB | ~17 GB |
+
+32 GB 卡上，**8K 起步，可安全探到 32K，64K 需实测**。正式实验仍先用 8K（`configs/default.yaml`），
+因为 direct 与 RAG 必须共用同一个上下文预算才公平。
+
+## 注意
+
+- `npu-smi` 里的 `NPU 5` 是宿主机物理编号；容器内一般映射为 `npu:0`，以
+  `torch.npu.device_count()` 为准。
+- 镜像已是 PyTorch 2.6.0，不需要重新装 torch；bootstrap 会自动跳过 requirements 里的 torch 行。
+- notebook 新增 4.5 格：models/ 为空时用 ModelScope 下载两个模型（Qwen3-4B、bge-small）。

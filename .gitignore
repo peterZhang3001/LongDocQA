@@ -22,6 +22,11 @@ models/
 *.bin
 *.gguf
 
+# SSH / cloud credentials — never commit private keys
+*.pem
+*.ppk
+.ssh/
+
 # Editors / OS
 .vscode/
 .idea/

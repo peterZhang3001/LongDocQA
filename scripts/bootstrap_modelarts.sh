@@ -56,8 +56,9 @@ for m in ("torch","transformers","sentence_transformers","fitz","yaml"):
 EOF
 
 banner "3. model download (ModelScope first, HF fallback)"
+# modelscope is needed for BOTH downloads, so install it unconditionally.
+$PY -m pip install -q modelscope -i "$MIRROR" 2>/dev/null || true
 if [ ! -d "models/Qwen3-4B-Instruct-2507" ]; then
-  $PY -m pip install -q modelscope -i "$MIRROR" 2>/dev/null || true
   $PY - <<'EOF' || echo "modelscope failed; falling back to HF snapshot_download"
 from modelscope import snapshot_download
 print(snapshot_download("Qwen/Qwen3-4B-Instruct-2507", local_dir="models/Qwen3-4B-Instruct-2507"))
