@@ -287,3 +287,35 @@ NPU: 1 x Ascend 910B4, HBM 32768 MB (32 GB), 空闲时系统占用 ~2.9 GB
   `torch.npu.device_count()` 为准。
 - 镜像已是 PyTorch 2.6.0，不需要重新装 torch；bootstrap 会自动跳过 requirements 里的 torch 行。
 - notebook 新增 4.5 格：models/ 为空时用 ModelScope 下载两个模型（Qwen3-4B、bge-small）。
+
+---
+
+## 排错：`PermissionError: [Errno 13] Permission denied` 读 `data/processed/...`
+
+文件存在但当前用户没有读权限（或父目录缺少 `x` 位）。在 Notebook 里新建一格执行：
+
+```bash
+!id
+!ls -ld . data data/processed data/processed/mmlong
+!ls -l data/processed/mmlong/questions.jsonl
+```
+
+- 如果 owner 是 `root`（比如用 `sudo unzip` 解压过）：
+  ```bash
+  sudo chown -R ma-user:ma-user /home/ma-user/work/LongDocQA
+  chmod -R u+rwX /home/ma-user/work/LongDocQA
+  ```
+- 如果 owner 是当前用户但权限是 `----------`：
+  ```bash
+  chmod -R u+rwX .
+  ```
+- 没有 sudo 时，重新用当前用户解压到新目录：
+  ```bash
+  cd ~/work
+  mkdir -p LongDocQA_clean && cd LongDocQA_clean
+  unzip -q ../LongDocQA_phase2.zip
+  chmod -R u+rwX .
+  ```
+  然后从新目录打开 notebook，重启内核。
+
+新版 `LongDocQA_phase2.zip` 已用 Unix 权限（文件 0644 / 目录 0755）打包，正常 `unzip` 不会再出现该问题。
