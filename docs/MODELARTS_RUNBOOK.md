@@ -461,3 +461,17 @@ python -c "import torch, torch_npu, triton; print(torch.__version__, torch.npu.i
 - 不要 `pip install torch`，也不要升级 `torch_npu`。
 - `bootstrap_modelarts.sh` 的 2b 步已自动检测并修复（仅当 torch 导入失败且 torch_npu 为 2.6.x）。
 - Notebook 第 2 格现在在**子进程**里验证 torch/torch_npu/triton，不会污染当前内核。
+
+---
+
+## 排错：`ModuleNotFoundError: No module named 'cryptography.hazmat'`（modelscope）
+
+- **触发**：`pip install -q modelscope` 后 `from modelscope import snapshot_download`。
+- **原因**：modelscope 1.4x 的 `modelscope_hub` 依赖完整 `cryptography`，镜像里的安装不完整。
+- **处理**：模型下载本来就不需要 modelscope。新版 notebook / bootstrap 已优先用
+  `huggingface_hub` + `HF_ENDPOINT=https://hf-mirror.com`。
+- 若必须用 modelscope 作 fallback，先修 cryptography：
+  ```bash
+  python -m pip install -U --force-reinstall cryptography -i https://pypi.tuna.tsinghua.edu.cn/simple
+  ```
+- 不要在老 notebook 单元格里运行 `pip install modelscope`；用新包里的 4.5 格或 bootstrap。
