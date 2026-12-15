@@ -344,3 +344,81 @@ TORCH_LIBRARY can be used to register the namespace triton`。
 - Notebook 第 2 格改用 `importlib.util.find_spec` 检查包，**不再 import torch**，避免一次失败的导入污染内核。
 - 第 4.5 格改为优先用 `huggingface_hub` + `HF_ENDPOINT=https://hf-mirror.com` 下载（不 import torch），失败才回退 ModelScope。
 - `src/utils.py:resolve_model` 在本地模型目录存在 `config.json` 时才使用该目录，避免使用中断下载留下的空目录。
+
+---
+
+# VS Code Remote-SSH 连接 ModelArts
+
+前提：Notebook 创建时在「SSH 远程开发」里绑定过密钥对。控制台 Notebook 详情页的「远程连接」
+能复制到 `ssh -i <key> -p <port> ma-user@<host>`；如果那里没有 SSH 信息，说明实例没有开启 SSH，
+需要重新创建并在创建页选密钥对（项目只有 5 MB 的 zip，模型可重下，损失不大）。
+
+## 1. 本地准备私钥
+
+`.pem` 存到 `C:\Users\18600\.ssh\modelarts.pem`，PowerShell 收窄权限：
+
+```powershell
+icacls "$env:USERPROFILE\.ssh\modelarts.pem" /inheritance:r /grant:r "$($env:USERNAME):(R)"
+```
+
+先验证命令行能连：
+
+```powershell
+ssh -i "$env:USERPROFILE\.ssh\modelarts.pem" -p <port> ma-user@<host>
+```
+
+（提示 `Are you sure you want to continue connecting` 时输入 `yes`。）
+
+## 2. VS Code
+
+装扩展 **Remote - SSH**（ms-vscode-remote.remote-ssh）。在 `C:\Users\18600\.ssh\config` 加：
+
+```sshconfig
+Host modelarts
+    HostName <host>
+    Port <port>
+    User ma-user
+    IdentityFile C:/Users/18600/.ssh/modelarts.pem
+    ServerAliveInterval 60
+    ServerAliveCountMax 3
+```
+
+`F1` → `Remote-SSH: Connect to Host...` → `modelarts`。连上后打开文件夹 **`/home/ma-user/work`**
+（zip 没有外层目录，`src/`、`data/` 直接在 work 下）。
+
+**受限网络提示**：若 VS Code Server 下载失败，设置 `"remote.SSH.localServerDownload": "always"`，
+让它在本机下载后上传。
+
+## 3. 选择 Python 解释器
+
+`Ctrl+Shift+P` → `Python: Select Interpreter` → 输入完整路径
+`/home/ma-user/anaconda3/envs/PyTorch-2.6.0/bin/python`。
+在 VS Code 集成终端里验证：
+
+```bash
+cd /home/ma-user/work
+python -c "import torch, torch_npu; print(torch.__version__, torch.npu.is_available(), torch.npu.device_count())"
+```
+
+新终端是全新进程，不会再出现 Jupyter 内核的 `TORCH_LIBRARY` 重复注册问题。
+
+## 4. 更新代码、装依赖、下模型
+
+把新 zip 传上去：
+
+```powershell
+scp -i "$env:USERPROFILE\.ssh\modelarts.pem" -P <port> `
+  "D:\课程\大三上\深度学习\深度学习期末\LongDocQA_phase2.zip" `
+  ma-user@<host>:/home/ma-user/work/
+```
+
+VS Code 终端内：
+
+```bash
+cd /home/ma-user/work
+unzip -oq LongDocQA_phase2.zip
+chmod -R u+rwX .
+bash scripts/bootstrap_modelarts.sh 2>&1 | tee logs/bootstrap.log
+```
+
+bootstrap 会自动：跳过 torch 安装 → hf-mirror 下 Qwen3-4B 与 bge-small → dry-run → 5 题真实 smoke。
