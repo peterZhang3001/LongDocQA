@@ -319,3 +319,28 @@ NPU: 1 x Ascend 910B4, HBM 32768 MB (32 GB), 空闲时系统占用 ~2.9 GB
   然后从新目录打开 notebook，重启内核。
 
 新版 `LongDocQA_phase2.zip` 已用 Unix 权限（文件 0644 / 目录 0755）打包，正常 `unzip` 不会再出现该问题。
+
+---
+
+## 排错：`Only a single TORCH_LIBRARY ... namespace triton`（modelscope 导入时）
+
+**现象**：`from modelscope import snapshot_download` 触发 `RuntimeError: Only a single
+TORCH_LIBRARY can be used to register the namespace triton`。
+
+**原因**：这是 Jupyter 内核状态问题，不是模型或数据问题——同一内核里 `torch` 曾被
+导入过一次（哪怕那次失败被 try/except 吞掉），再次导入时 C++ 的 `TORCH_LIBRARY`
+不能重复注册。命令行新进程里通常可以正常 `import torch`。
+
+**处理**：
+1. 在 Terminal 里验证（新进程）：
+   ```bash
+   python -c "import torch, torch_npu; print(torch.__version__, torch.npu.is_available(), torch.npu.device_count())"
+   ```
+   应输出 `2.6.0 True 1`。
+2. 若通过：Notebook 菜单 **Kernel → Restart Kernel**，从第 2 格重新跑。
+3. 不要在 Notebook 内核里 `!pip install`；要在 Terminal 里装完再重启内核。
+
+**已做的代码调整**：
+- Notebook 第 2 格改用 `importlib.util.find_spec` 检查包，**不再 import torch**，避免一次失败的导入污染内核。
+- 第 4.5 格改为优先用 `huggingface_hub` + `HF_ENDPOINT=https://hf-mirror.com` 下载（不 import torch），失败才回退 ModelScope。
+- `src/utils.py:resolve_model` 在本地模型目录存在 `config.json` 时才使用该目录，避免使用中断下载留下的空目录。

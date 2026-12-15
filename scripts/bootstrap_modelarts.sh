@@ -55,16 +55,29 @@ for m in ("torch","transformers","sentence_transformers","fitz","yaml"):
         print(f"  {m:22s} MISSING ({type(e).__name__})")
 EOF
 
-banner "3. model download (ModelScope first, HF fallback)"
-# modelscope is needed for BOTH downloads, so install it unconditionally.
-$PY -m pip install -q modelscope -i "$MIRROR" 2>/dev/null || true
-if [ ! -d "models/Qwen3-4B-Instruct-2507" ]; then
-  $PY - <<'EOF' || echo "modelscope failed; falling back to HF snapshot_download"
+banner "3. model download (hf-mirror first, ModelScope fallback)"
+export HF_ENDPOINT=${HF_ENDPOINT:-https://hf-mirror.com}
+if [ ! -f "models/Qwen3-4B-Instruct-2507/config.json" ]; then
+  $PY - <<'EOF' || echo "hf-mirror failed; falling back to ModelScope"
+from huggingface_hub import snapshot_download
+print(snapshot_download("Qwen/Qwen3-4B-Instruct-2507", local_dir="models/Qwen3-4B-Instruct-2507"))
+EOF
+fi
+if [ ! -f "models/Qwen3-4B-Instruct-2507/config.json" ]; then
+  $PY -m pip install -q modelscope -i "$MIRROR" 2>/dev/null || true
+  $PY - <<'EOF' || echo "modelscope failed too; download Qwen manually"
 from modelscope import snapshot_download
 print(snapshot_download("Qwen/Qwen3-4B-Instruct-2507", local_dir="models/Qwen3-4B-Instruct-2507"))
 EOF
 fi
-if [ ! -d "models/bge-small-en-v1.5" ]; then
+if [ ! -f "models/bge-small-en-v1.5/config.json" ]; then
+  $PY - <<'EOF' || echo "bge hf-mirror failed; trying ModelScope"
+from huggingface_hub import snapshot_download
+print(snapshot_download("BAAI/bge-small-en-v1.5", local_dir="models/bge-small-en-v1.5"))
+EOF
+fi
+if [ ! -f "models/bge-small-en-v1.5/config.json" ]; then
+  $PY -m pip install -q modelscope -i "$MIRROR" 2>/dev/null || true
   $PY - <<'EOF' || echo "embedding download failed (only needed for dense/hybrid)"
 try:
     from modelscope import snapshot_download

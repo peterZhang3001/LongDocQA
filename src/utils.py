@@ -161,7 +161,10 @@ def resolve_model(name: str, models_root: Path | None = None) -> str:
         return name
     root = models_root or (Path(__file__).resolve().parent.parent / "models")
     cand = root / name.rstrip("/").split("/")[-1]
-    return str(cand) if cand.exists() else name
+    # Require a real checkpoint marker: an interrupted download leaves an empty
+    # directory and resolve_model would otherwise hand transformers a broken path.
+    ready = cand.exists() and (cand / "config.json").exists()
+    return str(cand) if ready else name
 
 
 class Timer:
