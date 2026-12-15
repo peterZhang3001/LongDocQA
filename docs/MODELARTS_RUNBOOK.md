@@ -1,4 +1,4 @@
-# ModelArts 使用手册（什么时候用、怎么用、怎么不烧钱）
+﻿# ModelArts 使用手册（什么时候用、怎么用、怎么不烧钱）
 
 ## 一句话答案
 
@@ -349,23 +349,33 @@ TORCH_LIBRARY can be used to register the namespace triton`。
 
 # VS Code Remote-SSH 连接 ModelArts
 
-前提：Notebook 创建时在「SSH 远程开发」里绑定过密钥对。控制台 Notebook 详情页的「远程连接」
-能复制到 `ssh -i <key> -p <port> ma-user@<host>`；如果那里没有 SSH 信息，说明实例没有开启 SSH，
-需要重新创建并在创建页选密钥对（项目只有 5 MB 的 zip，模型可重下，损失不大）。
+官方文档：<https://support.huaweicloud.com/intl/en-us/devtool-modelarts/devtool-modelarts_0021.html>
+
+SSH 地址在 **Notebook 实例详情页 →「基本信息」页签 → 访问配置 / SSH 远程开发**，格式为：
+
+```
+ssh -o StrictHostKeyChecking=no -i {密钥文件名} ma-user@{域名} -p {端口}
+```
+
+例如 `ssh -o StrictHostKeyChecking=no -i KeyPair-1234-test.pem ma-user@authoring-ssh-modelarts-*****.huawei.com -p 31092`。
+
+**如果详情页没有 SSH 地址**：先停止实例，再进详情页「基本信息 → 访问配置」开启远程 SSH、
+选择密钥对并确定（只能在 Stopped 状态修改；开启后不能关闭），然后启动实例。
+如果从未创建过密钥对，在开启时新建并立即下载 `.pem`（只下载一次）。
 
 ## 1. 本地准备私钥
 
-`.pem` 存到 `C:\Users\18600\.ssh\modelarts.pem`，PowerShell 收窄权限：
+官方要求 Windows 上私钥放在 **`C:\Users\<用户名>\`**（本项目即 `C:\Users\18600\`），不要放子目录。
+用 CMD 先 `cd C:\Users\18600`，再用显示的 `{密钥文件名}` 拼命令：
 
 ```powershell
-icacls "$env:USERPROFILE\.ssh\modelarts.pem" /inheritance:r /grant:r "$($env:USERNAME):(R)"
+cd C:\Users\18600
+ssh -o StrictHostKeyChecking=no -i modelarts.pem ma-user@<域名> -p <端口>
 ```
 
-先验证命令行能连：
-
-```powershell
-ssh -i "$env:USERPROFILE\.ssh\modelarts.pem" -p <port> ma-user@<host>
-```
+（提示 `Are you sure you want to continue connecting` 时输入 `yes`。若 Windows 报
+UNPROTECTED PRIVATE KEY FILE，执行
+`icacls modelarts.pem /inheritance:r /grant:r "$($env:USERNAME):(R)"`。）
 
 （提示 `Are you sure you want to continue connecting` 时输入 `yes`。）
 
@@ -378,7 +388,7 @@ Host modelarts
     HostName <host>
     Port <port>
     User ma-user
-    IdentityFile C:/Users/18600/.ssh/modelarts.pem
+    IdentityFile C:/Users/18600/modelarts.pem
     ServerAliveInterval 60
     ServerAliveCountMax 3
 ```
