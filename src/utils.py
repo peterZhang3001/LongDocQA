@@ -11,6 +11,7 @@ from typing import Any, Iterable
 
 __all__ = [
     "load_config",
+    "load_dotenv",
     "deep_merge",
     "read_jsonl",
     "write_jsonl",
@@ -21,6 +22,41 @@ __all__ = [
     "resolve_path",
     "resolve_model",
 ]
+
+
+def load_dotenv(path: str | Path | None = None, override: bool = False) -> list[str]:
+    """Load KEY=VALUE lines from a .env file into os.environ.
+
+    Defaults to `<repo>/.env`; existing environment variables win unless
+    `override=True`.  Returns the names (never the values) of the keys that were
+    actually set, so callers can log provenance without leaking secrets.
+    """
+    env_path = Path(path) if path is not None else Path(__file__).resolve().parent.parent / ".env"
+    if not env_path.exists():
+        return []
+    loaded: list[str] = []
+    for raw in env_path.read_text(encoding="utf-8-sig").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.lower().startswith("export "):
+            line = line[len("export "):].strip()
+        key, sep, value = line.partition("=")
+        if not sep:
+            continue
+        key = key.strip()
+        value = value.strip()
+        if not key or not key[0].isalpha() or not all(
+                ch.isalnum() or ch == "_" for ch in key):
+            continue
+        if value[:1] in ("'", '"') and len(value) >= 2 and value[-1] == value[0]:
+            value = value[1:-1]
+        else:
+            value = value.split(" #", 1)[0].strip()
+        if override or key not in os.environ:
+            os.environ[key] = value
+            loaded.append(key)
+    return loaded
 
 
 def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:

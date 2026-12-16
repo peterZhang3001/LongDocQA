@@ -302,6 +302,6 @@ score ≈ (277*0.330 + 94*0.301)/371 ≈ 0.323，tokens ≈ 7.1k（direct 15.1k�
   - `scripts/run_experiment.py` 记录 `generation_backend` / `finish_reason` /
     `returned_model` / `api_request_id` / `api_attempts` / `reasoning_chars`，
     meta 增加 `created_at`；API run hash 独立，HF 旧 hash 保持不变（582f2f85 已验证）。
-- 测试：77 passed（新增 16 项 API/config 测试）；API 配置 `--dry-run` 3 题 × 2 方法通过（stub）。
+- 测试：79 passed（新增 18 项 API/config/.env 测试）；API 配置 `--dry-run` 3 题 × 2 方法通过（stub）。
 - 待办：等待用户提供 provider / 准确模型 ID / key；先 `check_api` 冒烟，再小样本 pilot；
   不跑全量/test。

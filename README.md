@@ -64,6 +64,7 @@ API 实际 `prompt_tokens` 另行记录。详见 `docs/DECISIONS.md` D-014。
 # 1) 设置 key（不要写进仓库）
 $env:DASHSCOPE_API_KEY = "sk-..."
 $env:DEEPSEEK_API_KEY  = "sk-..."
+# 也可以复制 .env.example 为 .env 填入；脚本会自动读取（已设环境变量优先，.env 已忽略）
 
 # 2) 连通性冒烟（1 次调用；不打印 key）
 python scripts/check_api.py --config configs/api_qwen30b.yaml
@@ -91,7 +92,7 @@ src/
   chunking.py    页内分块（chunk 不跨页，保证证据页可追溯）
   retrievers/    bm25.py / dense.py / hybrid.py(RRF)
 scripts/         check_env / download_data / prepare_data / ...
-tests/           纯 CPU 单元测试（77 项）
+tests/           纯 CPU 单元测试（79 项）
 docs/            REQUIREMENTS_TRACE / MODELARTS_RUNBOOK / DECISIONS / PROGRESS
 ```
 

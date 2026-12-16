@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from src.generator import APIGenerator, APIError, StubGenerator, build_generator
-from src.utils import load_config
+from src.utils import load_config, load_dotenv
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -229,6 +229,31 @@ class TestConfigExtends(unittest.TestCase):
                              else "deepseek-chat")
             self.assertEqual(cfg["retrieval"]["top_k"], 5)
             self.assertTrue(cfg["generation"]["tokenizer"])
+
+
+class TestDotenv(unittest.TestCase):
+    def test_loads_simple_lines_without_overriding_existing_env(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / ".env"
+            p.write_text(
+                '# comment\n'
+                'DEEPSEEK_API_KEY="sk-from-file"\n'
+                'export DASHSCOPE_API_KEY=sk-second\n'
+                "EMPTY_VALUE=\n",
+                encoding="utf-8")
+            with patch.dict(os.environ, {"DEEPSEEK_API_KEY": "already-set"}, clear=True):
+                names = load_dotenv(p)
+                self.assertEqual(os.environ["DEEPSEEK_API_KEY"], "already-set")
+                self.assertEqual(os.environ["DASHSCOPE_API_KEY"], "sk-second")
+                self.assertEqual(os.environ["EMPTY_VALUE"], "")
+                self.assertNotIn("DEEPSEEK_API_KEY", names)
+                self.assertIn("DASHSCOPE_API_KEY", names)
+                self.assertIn("EMPTY_VALUE", names)
+
+    def test_missing_file_is_a_noop(self):
+        with tempfile.TemporaryDirectory() as td:
+            with patch.dict(os.environ, {}, clear=True):
+                self.assertEqual(load_dotenv(Path(td) / "missing.env"), [])
 
 
 if __name__ == "__main__":

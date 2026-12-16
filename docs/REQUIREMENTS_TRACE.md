@@ -10,7 +10,7 @@
 | R2 | 公开合法数据 + 许可证说明 | done | `README.md` 数据表；`scripts/download_data.py` | CC BY-NC 4.0 / MIT 已注明 |
 | R3 | ≥3 个可复现基线，说明模型版本与推理设置 | wip | `configs/default.yaml`（model/dtype/decoding）；`configs/api_*.yaml` | 4 基线（direct/bm25/dense/hybrid）；API backbone 作为补充对比 |
 | R4 | ≥2 数据集；固定划分、提示词、预算 | done | `data/splits/*.json` | mmlong 371/711（doc 级）、mfqa 45/105，seed=42 |
-| R5 | 预先定义指标：任务 + 成本 | done | `src/metrics.py`, `configs/default.yaml` | 77 项单元测试通过 |
+| R5 | 预先定义指标：任务 + 成本 | done | `src/metrics.py`, `configs/default.yaml` | 79 项单元测试通过 |
 | R6 | 消融：去掉检索/验证器/增强模块 | todo | `docs/EXPERIMENT_PLAN.md`（待写） | 需定义每个消融的**替换行为** |
 | R7 | ≥3 个失败案例 + 失败类型与适用边界 | todo | `docs/FAILURE_CASES.md`（待写） | 人工分析，含 EA-RAG 失败案例 |
 | R8 | 固定种子，保存配置/日志/依赖/原始结果 | wip | `src/utils.py`, `logs/env_report.json`, `data/splits/` | JSONL + config hash |

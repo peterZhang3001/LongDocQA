@@ -670,6 +670,7 @@ API 推理只依赖互联网 + tokenizer，不必占用 ModelArts 实例（本�
 # 1) key 只放环境变量，不写进仓库/.env 提交
 export DASHSCOPE_API_KEY="sk-..."
 export DEEPSEEK_API_KEY="sk-..."
+# 或复制 .env.example 为 .env 填入（脚本自动读取；已有环境变量优先；.env 已 gitignore）
 
 # 2) 1 次调用验证连通性（不打印 key；输出 returned_model / usage / 延迟）
 python scripts/check_api.py --config configs/api_qwen30b.yaml

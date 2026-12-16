@@ -32,7 +32,7 @@ from src.generator import build_generator  # noqa: E402
 from src.methods.pipeline import RetrieverKit, build_context, load_chunks  # noqa: E402
 from src.metrics import all_evidence_hit, answer_f1, answer_score, page_recall  # noqa: E402
 from src.prompts import build_prompt, parse_output  # noqa: E402
-from src.utils import load_config, read_jsonl, sha256_short  # noqa: E402
+from src.utils import load_config, load_dotenv, read_jsonl, sha256_short  # noqa: E402
 
 
 def log(msg: str) -> None:
@@ -220,6 +220,9 @@ def main() -> int:
     ap.add_argument("--debug", action="store_true")
     args = ap.parse_args()
 
+    loaded_env = load_dotenv()
+    if loaded_env:
+        log(f".env loaded env vars: {', '.join(loaded_env)}")
     cfg = load_config(ROOT / args.config)
     if args.max_context:
         cfg.setdefault("generation", {})["max_context_tokens"] = int(args.max_context)

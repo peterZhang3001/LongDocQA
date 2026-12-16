@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT))
 
 from src.generator import APIError, build_generator  # noqa: E402
 from src.prompts import build_prompt  # noqa: E402
-from src.utils import load_config  # noqa: E402
+from src.utils import load_config, load_dotenv  # noqa: E402
 
 
 def main() -> int:
@@ -30,6 +30,9 @@ def main() -> int:
     ap.add_argument("--max-new-tokens", type=int, default=32)
     args = ap.parse_args()
 
+    loaded_env = load_dotenv()
+    if loaded_env:
+        print(f"[check_api] .env loaded env vars: {', '.join(loaded_env)}")
     cfg = load_config(ROOT / args.config)
     prompt = args.prompt or build_prompt(
         "What is the capital of France?",
