@@ -99,7 +99,8 @@ def resolve_path(p: str | Path, base: str | Path | None = None) -> Path:
 
 def read_jsonl(path: str | Path) -> list[dict]:
     rows = []
-    with Path(path).open("r", encoding="utf-8") as f:
+    # utf-8-sig tolerates a BOM if the file was edited on Windows / by PowerShell.
+    with Path(path).open("r", encoding="utf-8-sig") as f:
         for line in f:
             line = line.strip()
             if line:

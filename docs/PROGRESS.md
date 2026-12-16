@@ -191,3 +191,12 @@ python scripts/run_experiment.py ... --dataset multifieldqa --limit 2 --dry-run 
 - 模型/结果在 `~/work` 持久，未受影响。
 - notebook 第 2 节增加自动修复格（缺依赖自动装 + AttrsDescriptor 自动换 triton-ascend）；
   以后每次重启先跑这一格，或执行 bootstrap。
+
+## 2026-12-16 · dense/hybrid 报错（重启后缺 sentence_transformers）+ resume 修复
+
+- 用户 32K pilot 中 dense/hybrid 全部 `status=error`、`input_tokens=0`；bm25/direct 正常。
+- 推断为实例重启后 `sentence_transformers` 丢失；需跑第 2 节自动修复格。
+- 修复 runner resume：只把 `status=ok` 当已完成；error 行删除后重试，避免重复记录。
+- `read_jsonl` 改用 utf-8-sig，兼容 Windows/PowerShell 写入的 BOM。
+- 新增单元测试（61 项）；本地模拟 error→retry 验证通过（2 行最终均 ok，无重复）。
+- `scripts/run_experiment.py` 仍待真实 pilot 验证。

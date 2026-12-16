@@ -603,3 +603,35 @@ python scripts/run_experiment.py --config configs/default.yaml \
 2. 或在终端跑 `bash scripts/bootstrap_modelarts.sh`（幂等：会重装依赖、检查 triton、跳过已下载模型）。
 
 提醒：如果当前内核已经 import 过 torch 且失败了，修完要 **Kernel → Restart Kernel** 再重试加载模型。
+
+---
+
+## 排错：dense/hybrid 全是 `status=error`、`input_tokens=0`、`predicted_answer=None`
+
+**原因**：`dense` / `hybrid` 依赖 `sentence_transformers`（以及 bge 权重）。实例重启后
+conda 环境回退，`sentence_transformers` 丢失，而 `bm25`/`direct` 不需要它，所以只有这两个方法报错。
+错误信息存在每条记录的 `error` 字段里（表格默认不显示）：
+
+```bash
+python - <<'EOF'
+import glob, json
+for f in glob.glob('results_pilot32k/mmlong_*/predictions.jsonl'):
+    for line in open(f, encoding='utf-8'):
+        r = json.loads(line)
+        if r['status'] != 'ok':
+            print(r['method'], r['sample_id'][-25:], r['error'])
+            break
+EOF
+```
+
+**修复**：跑 notebook 第 2 节的自动修复格，或手动：
+
+```bash
+python -c "import sentence_transformers, fitz; print('ok')"
+python -m pip install -q "sentence-transformers>=3.0,<6" accelerate PyMuPDF -i https://pypi.tuna.tsinghua.edu.cn/simple
+ls -lh models/bge-small-en-v1.5/config.json
+```
+
+**注意**：旧版 runner 的 resume 把 `status=error` 也当成已完成，直接重跑不会重试。
+已修（2026-12-16）：只跳过 `status=ok` 的记录，并把文件里的 error 行删除后重跑，保证每个 sample 只有一条。
+所以直接重跑同样的命令即可，不需要删 results。

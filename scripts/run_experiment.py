@@ -80,9 +80,19 @@ def run_one(args, cfg, questions, method: str, run_id: str, out_path: Path,
             generator, kit, processed: Path) -> dict:
     done = set()
     if out_path.exists():
-        done = {r["sample_id"] for r in read_jsonl(out_path)}
+        existing = read_jsonl(out_path)
+        ok_rows = [r for r in existing if r.get("status") == "ok"]
+        err_rows = [r for r in existing if r.get("status") != "ok"]
+        done = {r["sample_id"] for r in ok_rows}
+        if err_rows:
+            # Retry errors: drop them from the file so a rerun produces exactly
+            # one record per sample instead of appending duplicates.
+            log(f"retry: {len(err_rows)} errored records will be re-run")
+            with out_path.open("w", encoding="utf-8") as wf:
+                for r in ok_rows:
+                    wf.write(json.dumps(r, ensure_ascii=False) + "\n")
         if done:
-            log(f"resume: {len(done)} records already present")
+            log(f"resume: {len(done)} ok records already present")
 
     chunk_cache: dict[str, list[dict]] = {}
     n_ok = n_err = n_skip = 0
