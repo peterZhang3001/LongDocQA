@@ -78,6 +78,23 @@
   2. **改成 `deepseek-v4-pro` 或重跑 DeepSeek pilot** → 否决：用户没有要求换 Pro；已完成的结果实际返回同一 `deepseek-flash`，重跑只会消耗额度，不改变模型。
   3. **把 50 题 longdoc 结果外推成全量 dev/test** → 否决：n=50、11 篇文档，只能作为长文档截断情境的证据。
 
+## 案例 8 · 2026-12-16 · FlashRAG 强基线调研与移植
+
+- **工具**：DeepSeek Harness 主代理；RUC-NLPIR/FlashRAG 仓库（commit `8a5fe89`）；Hugging Face 模型下载；本地 Qwen3-4B 与 server 上的 `bge-small-en-v1.5`。
+- **使用模块**：`docs/FLASHRAG_STRONG_BASELINES.md`、`configs/strong.yaml`、`src/retrievers/reranker.py`、`src/methods/active.py`、`scripts/run_experiment.py`、`scripts/analyze_results.py`。
+- **用途**：回答用户"FlashRAG 能否用于多种强基线"；先梳理其方法类别和可复现性，再移植三条与本项目最终 prompt/32K/打分可比的强基线。
+- **验证方式**：
+  1. 读仓库 README 的方法表、`baseline_details.md`、`run_exp.py` 和 pipeline 源码；确认 `datasets/`、`indexes/`、`models/` 只有 `.gitkeep`，其默认生成器/检索器与本项目不同。
+  2. Rerank 使用 FlashRAG `CrossReranker` 的 query-passage cross-encoder 方式；先用合理/无关两段文本验证 BGE reranker 给出正确排序。
+  3. 新方法有单元测试与 `--dry-run`；3 题实际 smoke（`results_strong_smoke`、`results_strong_smoke_ircot`）确认 4B 能运行；本地/远端测试 88 passed。
+  4. 100 题 pilot 完成 `rerank`/`iterretgen`/`ircot` 各 100 条（300/300 ok、0 error），每条保留 `intermediate_steps`、总 token/总时延；用 `analyze_results.py --extra-dir ... --pair-reference hybrid` 做配对 bootstrap；结果按原样写入 `docs/FLASHRAG_STRONG_BASELINES.md`。
+  5. 没有跑全量 dev/test，也没有用 test 调参。
+- **未采纳的建议及原因**：
+  1. **直接下载 FlashRAG 的 36 个数据集/Wikipedia 语料来跑它的论文表** → 否决：该克隆中没有这些数据；而且本项目要求单文档 MMLongBench 与已有固定划分/预算可比。
+  2. **把 Self-RAG、Ret-Robust、RQRAG、Search-R1 等直接算成同一条 Qwen3-4B 基线** → 否决：这些方法依赖专用训练 checkpoint/RL 模型，名称相同但生成器不同会误导；需要单独实验与说明。
+  3. **用 FlashRAG 原始 IRCoT 输出直接当最终答案** → 否决：原版 IRCoT 的答案藏在 thought 里，没有统一的 `[Pages: ...]`；本项目改为 thought 驱动检索、最终仍用统一 answer/citation prompt，保证可比。
+  4. **因为 pilot 没有显著提升就删掉强基线或改测试集** → 否决：结果按原样保留，负结果和成本也要报告；是否扩展到全量 dev 待用户确认。
+
 ---
 
 ## 记录模板

@@ -1,0 +1,22 @@
+# Strong RAG baselines adapted from FlashRAG (RUC-NLPIR/FlashRAG).
+# Extends the frozen default config; normal four baselines are unchanged.
+#
+# Methods:
+#   rerank      hybrid top-20 -> BGE cross-encoder rerank -> top-5
+#   iterretgen  question -> answer -> question+answer retrieval -> final answer
+extends: default.yaml
+
+retrieval:
+  reranker:
+    model: BAAI/bge-reranker-base
+    top_n: 20
+    max_length: 512
+    batch_size: 32
+    device: cpu
+  iterretgen:
+    first_stage: hybrid
+    rounds: 2
+  ircot:
+    first_stage: hybrid
+    max_iter: 2
+    thought_max_new_tokens: 64

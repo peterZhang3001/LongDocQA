@@ -25,7 +25,8 @@ sys.path.insert(0, str(ROOT))
 
 from src.utils import load_sample_ids  # noqa: E402
 
-METHODS = ("direct", "bm25", "dense", "hybrid")
+METHODS = ("direct", "bm25", "dense", "hybrid", "rerank", "iterretgen",
+           "ircot")
 
 
 def bootstrap_ci(x, B: int = 5000, seed: int = 42):

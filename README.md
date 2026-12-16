@@ -102,6 +102,28 @@ python scripts/analyze_backbones.py `
 日期和 `returned_model` 必须写进报告。API 模型仍是 text-only 管线，无法回答图表题。
 长文档 50 题子集的完整结果与配对 bootstrap 见 `docs/LONGDOC_ANALYSIS.md`。
 
+## FlashRAG 强基线（检索重排 / 迭代检索 / IRCoT）
+
+`configs/strong.yaml` 在冻结的 default 配置上增加三条强基线，方法机制参考
+RUC-NLPIR/FlashRAG，但与本项目共用 chunk、32K 预算、最终 prompt 和打分口径：
+
+- `rerank`：hybrid top-20 → `BAAI/bge-reranker-base` cross-encoder → top-5；
+- `iterretgen`：Iter-RetGen，问题/中间答案两轮检索后输出最终答案；
+- `ircot`：IRCoT-style thought 检索，最终答案仍使用统一 answer/citation prompt。
+
+```powershell
+python scripts/run_experiment.py --config configs/strong.yaml `
+  --dataset mmlong --split dev --limit 100 `
+  --methods rerank iterretgen ircot --out-dir results_strong_pilot100
+
+python scripts/analyze_results.py --dir results_pilot32k `
+  --extra-dir results_strong_pilot100 --pair-reference hybrid `
+  --dataset mmlong --out results_strong_pilot100/analysis.md
+```
+
+重排器权重需单独下载到 `models/bge-reranker-base`（不入仓）。强基线的调研、
+可行性分类和结果见 `docs/FLASHRAG_STRONG_BASELINES.md`。
+
 ## 目录
 
 ```
@@ -111,7 +133,7 @@ src/
   chunking.py    页内分块（chunk 不跨页，保证证据页可追溯）
   retrievers/    bm25.py / dense.py / hybrid.py(RRF)
 scripts/         check_env / download_data / prepare_data / ...
-tests/           纯 CPU 单元测试（82 项）
+tests/           纯 CPU 单元测试（88 项）
 docs/            REQUIREMENTS_TRACE / MODELARTS_RUNBOOK / DECISIONS / PROGRESS
 ```
 

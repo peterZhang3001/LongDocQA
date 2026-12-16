@@ -68,7 +68,8 @@ def summary_table(df: pd.DataFrame) -> pd.DataFrame:
     ).round(3)
     t["peak_gb"] = _num(ok.groupby("method")["peak_device_memory"].mean()).round(2)
     # keep method order
-    order = [m for m in ["direct", "bm25", "dense", "hybrid"] if m in t.index]
+    order = [m for m in ["direct", "bm25", "dense", "hybrid", "rerank",
+                         "iterretgen", "ircot"] if m in t.index]
     order += [m for m in t.index if m not in order]
     return t.loc[order]
 
@@ -87,19 +88,28 @@ def md_table(df: pd.DataFrame) -> str:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", required=True, help="results directory, e.g. results_dev")
+    ap.add_argument("--extra-dir", action="append", default=[],
+                    help="additional results directory (e.g. strong-baseline runs)")
     ap.add_argument("--dataset", default="mmlong")
     ap.add_argument("--out", default="", help="optional markdown output path")
     ap.add_argument("--bootstrap", type=int, default=5000)
+    ap.add_argument("--pair-reference", default="direct",
+                    help="method used as the paired-bootstrap reference")
     ap.add_argument("--sample-file", default="",
                     help="restrict the analysis to these sample IDs")
     args = ap.parse_args()
 
-    out_dir = Path(args.dir)
-    if not out_dir.is_absolute():
-        out_dir = ROOT / out_dir
-    files = sorted(out_dir.glob(f"{args.dataset}_*/predictions.jsonl"))
+    out_dirs = []
+    for d in [args.dir, *args.extra_dir]:
+        p = Path(d)
+        if not p.is_absolute():
+            p = ROOT / p
+        out_dirs.append(p)
+    files = []
+    for out_dir in out_dirs:
+        files.extend(sorted(out_dir.glob(f"{args.dataset}_*/predictions.jsonl")))
     if not files:
-        print(f"no {args.dataset}_*/predictions.jsonl under {out_dir}")
+        print(f"no {args.dataset}_*/predictions.jsonl under {out_dirs}")
         return 1
 
     rows = pd.concat([pd.read_json(f, lines=True) for f in files], ignore_index=True)
@@ -128,7 +138,7 @@ def main() -> int:
                               left_on="sample_id", right_index=True, how="left")
 
     lines = []
-    lines.append(f"results dir: {out_dir}")
+    lines.append(f"results dirs: {[str(d) for d in out_dirs]}")
     lines.append("selected runs:")
     for (m, rid), g in rows.groupby(["method", "run_id"]):
         lines.append(f"  {m:7s} {rid}  rows={len(g)}")
@@ -183,7 +193,9 @@ def main() -> int:
         x = _num(piv[m]).values
         lo, hi = bootstrap_ci(x, B=args.bootstrap)
         lines.append(f"- {m:7s} mean={x[~np.isnan(x)].mean():.3f}  95%CI=({lo:.3f}, {hi:.3f})")
-    ref = "direct" if "direct" in piv.columns else piv.columns[0]
+    ref = args.pair_reference
+    if ref not in piv.columns:
+        ref = "direct" if "direct" in piv.columns else piv.columns[0]
     for m in piv.columns:
         if m == ref:
             continue
@@ -201,13 +213,13 @@ def main() -> int:
             x = _num(p2[m]).values
             lo, hi = bootstrap_ci(x, B=args.bootstrap)
             lines.append(f"- {m:7s} mean={x[~np.isnan(x)].mean():.3f}  95%CI=({lo:.3f}, {hi:.3f})")
-        if "direct" in p2.columns:
+        if ref in p2.columns:
             for m in p2.columns:
-                if m == "direct":
+                if m == ref:
                     continue
-                diff = _num(p2["direct"] - p2[m]).dropna().values
+                diff = _num(p2[ref] - p2[m]).dropna().values
                 lo, hi = bootstrap_ci(diff, B=args.bootstrap)
-                lines.append(f"- direct - {m:7s}: {diff.mean():+.3f}  95%CI=({lo:+.3f}, {hi:+.3f})")
+                lines.append(f"- {ref} - {m:7s}: {diff.mean():+.3f}  95%CI=({lo:+.3f}, {hi:+.3f})")
 
     if "evidence_extractable" in rows.columns:
         paired_block(ok[ok["evidence_extractable"] == True], "paired: evidence_extractable=True")  # noqa: E712

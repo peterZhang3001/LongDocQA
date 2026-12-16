@@ -714,3 +714,41 @@ python scripts/analyze_backbones.py \
 - 截至 2026-12-16：100 题 pilot 的三 backbone × 4 方法已完成；长文档 50 题子集
   （Qwen3.6-27B / DeepSeek；50×4×2 = 400 条，0 error）也已完成，结果见
   `docs/LONGDOC_ANALYSIS.md`。
+
+---
+
+## 补充：FlashRAG 强基线（Rerank / Iter-RetGen / IRCoT-style）
+
+克隆的 FlashRAG（https://github.com/RUC-NLPIR/FlashRAG）只有方法代码；其
+`datasets/`、`indexes/`、`models/` 为空。本项目的移植方式、方法分类和不可行项见
+`docs/FLASHRAG_STRONG_BASELINES.md`。
+
+```bash
+cd /home/ma-user/work
+
+# 下载重排器（只需一次；约 2.1GB，不入仓）
+python - <<'PY'
+from huggingface_hub import snapshot_download
+snapshot_download(
+    "BAAI/bge-reranker-base",
+    local_dir="/home/ma-user/work/models/bge-reranker-base",
+    ignore_patterns=["*.msgpack", "*.h5", "*.onnx", "*.ot", "*.tflite"],
+)
+PY
+
+# 3 题 smoke，然后跑 dev 前 100 题
+python scripts/run_experiment.py --config configs/strong.yaml \
+  --dataset mmlong --split dev --limit 3 \
+  --methods rerank iterretgen ircot --out-dir results_strong_smoke
+python scripts/run_experiment.py --config configs/strong.yaml \
+  --dataset mmlong --split dev --limit 100 \
+  --methods rerank iterretgen ircot --out-dir results_strong_pilot100
+
+# 与已有四个基线合并做配对分析（参考方法设为 hybrid）
+python scripts/analyze_results.py --dir results_pilot32k \
+  --extra-dir results_strong_pilot100 --pair-reference hybrid \
+  --dataset mmlong --out results_strong_pilot100/analysis.md
+```
+
+`configs/strong.yaml` 继承 `default.yaml`；Rerank 的 cross-encoder 在 CPU 上推理，
+首题包含模型加载时间。Rerank 使用 hybrid top-20；Iter-RetGen 与 IRCoT 最多 2 轮。

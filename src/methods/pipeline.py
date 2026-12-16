@@ -79,6 +79,14 @@ class RetrieverKit:
         self.rrf_c = int(r.get("rrf_c", 60))
         self.k1 = float(b.get("k1", 1.5))
         self.b = float(b.get("b", 0.75))
+        self.dry_run = dry_run
+        rr = r.get("reranker", {}) or {}
+        self.rerank_model = str(rr.get("model", "BAAI/bge-reranker-base"))
+        self.rerank_top_n = int(rr.get("top_n", 20))
+        self.rerank_max_length = int(rr.get("max_length", 512))
+        self.rerank_batch_size = int(rr.get("batch_size", 32))
+        self.rerank_device = str(rr.get("device", "cpu"))
+        self._reranker = None
         from src.utils import resolve_model
 
         self.dense = DenseRetriever(
@@ -110,6 +118,41 @@ class RetrieverKit:
         de = [cid for cid, _ in self.dense_search(doc_id, chunks, q, cand)]
         fused = rrf_fuse({"bm25": bm, "dense": de}, c=self.rrf_c)
         return fused[:k]
+
+    @property
+    def reranker(self):
+        if self._reranker is None:
+            from src.retrievers.reranker import CrossEncoderReranker
+            from src.utils import resolve_model
+
+            self._reranker = CrossEncoderReranker(
+                model_name=resolve_model(self.rerank_model),
+                max_length=self.rerank_max_length,
+                batch_size=self.rerank_batch_size,
+                device=self.rerank_device,
+            ).load()
+        return self._reranker
+
+    def rerank_hybrid_search(
+        self,
+        doc_id: str,
+        chunks: Sequence[dict],
+        q: str,
+        k: int,
+        top_n: int | None = None,
+    ) -> list[tuple[str, float]]:
+        """Hybrid top-N candidates, then a cross-encoder top-k rerank."""
+        n = max(k, int(top_n or self.rerank_top_n))
+        cand = self.hybrid_search(doc_id, chunks, q, n)
+        if self.dry_run or not cand:
+            return cand[:k]
+        by_id = {c["chunk_id"]: c for c in chunks}
+        ids = [cid for cid, _ in cand if cid in by_id]
+        if not ids:
+            return []
+        scores = self.reranker.score(q, [str(by_id[cid]["text"]) for cid in ids])
+        ranked = sorted(zip(ids, scores), key=lambda kv: -kv[1])
+        return ranked[:k]
 
 
 def _fits(blocks: Sequence[tuple[int, str]], count: Callable[[str], int], budget: int) -> tuple[bool, int]:
@@ -196,6 +239,7 @@ def build_context(
     kit: RetrieverKit,
     count: Callable[[str], int],
     cfg: dict,
+    query: str | None = None,
 ) -> ContextBundle:
     budget = int((cfg.get("generation", {}) or {}).get("max_context_tokens", 8192))
     trunc = str((cfg.get("generation", {}) or {}).get("truncation", "head"))
@@ -204,7 +248,7 @@ def build_context(
         return fit_direct(reconstruct_pages(chunks), count, budget, mode=trunc)
 
     k = int((cfg.get("retrieval", {}) or {}).get("top_k", 5))
-    q = sample["question"]
+    q = query if query is not None else sample["question"]
     doc_id = sample["doc_id"]
     by_id = {c["chunk_id"]: c for c in chunks}
 
@@ -214,6 +258,8 @@ def build_context(
         ranked = kit.dense_search(doc_id, chunks, q, k)
     elif method == "hybrid":
         ranked = kit.hybrid_search(doc_id, chunks, q, k)
+    elif method == "rerank":
+        ranked = kit.rerank_hybrid_search(doc_id, chunks, q, k)
     else:
         raise ValueError(f"unknown method: {method}")
 

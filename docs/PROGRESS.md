@@ -416,3 +416,28 @@ score ≈ (277*0.330 + 94*0.301)/371 ≈ 0.323，tokens ≈ 7.1k（direct 15.1k�
   `results_longdoc_4b_analysis.md`、两个 API 目录各自的 `analysis.md`；本地结果副本在
   `.tmp/results_longdoc_api_{qwen36,deepseek}/`。
 - 未重跑 dev、未跑 test；主 backbone 仍为 Qwen3-4B；CEBR / 消融 / 失败案例继续。
+
+## 2026-12-16 晚 · FlashRAG 强基线调研与 100 题 pilot
+
+- 用户在贵阳实例克隆 RUC-NLPIR/FlashRAG（commit 8a5fe89，MIT）。核查：其
+  `datasets/`、`indexes/`、`models/` 都为空；README 的 23 个 works（另有 Naive/
+  Standard RAG）和 7 个 reasoning 方法不能直接套到本项目的单文档长 PDF + 4B 设置。
+- 梳理其强基线类别（检索重排、迭代检索、分支集成、条件自适应、上下文压缩、
+  自反思/训练型、RL 推理型），并按方法机制移植三条可行方法：
+  `rerank`（hybrid top-20 + BGE cross-encoder）、`iterretgen`（2 轮）、
+  `ircot`（IRCoT-style 2 轮 thought 检索 + 统一最终 prompt）。
+- 新增 `configs/strong.yaml`、`src/retrievers/reranker.py`、`src/methods/active.py`；
+  runner 支持多轮生成、`intermediate_steps`、强方法独立 hash；analyzer 支持
+  `--extra-dir` 和 `--pair-reference`。新增 6 项测试，本地/远端 **88 passed**。
+- 下载 `BAAI/bge-reranker-base` 到服务器 `models/`（2.1GB，不入仓）；3 题 smoke
+  （`results_strong_smoke`、`results_strong_smoke_ircot`）和 reranker 排序 sanity 通过。
+- 100 题 pilot（results_strong_pilot100）3 条新方法各 100 条、共 300/300 ok、0 error；
+  与已有 `results_pilot32k` 合并后 score：
+  direct .309 / bm25 .272 / dense .261 / hybrid .273 / rerank .304 /
+  iterretgen .292 / ircot .294。
+- 配对 bootstrap：强基线相对 hybrid 的点估计为正（rerank +.031、iterretgen +.020、
+  ircot +.022），但 95% CI 均跨 0；相对 direct 也均不显著。Rerank 的检索耗时
+  4.697s/题（含重排），ircot 生成 8.810s、token 2825.6；这是明确的成本。
+- 结论：在“全部能放进 32K”的 100 题上，强 RAG 基线仍没有显著超过 hybrid/direct；
+  100 题功效不足，不能外推到全量 dev。未跑全量 dev/test、未跑 longdoc50 强基线。
+  方法分类与结果见 `docs/FLASHRAG_STRONG_BASELINES.md`（D-018）。

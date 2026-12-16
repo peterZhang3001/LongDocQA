@@ -346,3 +346,39 @@ DeepSeek 实验，使用官方 ID `deepseek-flash` 并记录新 run hash。
 - DeepSeek API Change Log（2026-12-14）：https://api-docs.deepseek.com/updates/
 - DeepSeek Chat Completions API（模型 ID 为 `deepseek-flash` / `deepseek-v4-pro`）：
   https://api-docs.deepseek.com/zh-cn/api/create-chat-completion/
+
+---
+
+## D-018（2026-12-16）：采用三条 FlashRAG 强基线，先跑 100 题 pilot
+
+**背景**：用户在贵阳服务器克隆了 RUC-NLPIR/FlashRAG，询问能否用其中的资源做多种强基线。
+
+**核查**：
+
+- 克隆 commit 8a5fe89，MIT；`datasets/`、`indexes/`、`models/` 只有 `.gitkeep`，
+  没有可用的 FlashRAG 预处理数据、索引或 LLaMA 权重；
+- README 提供 23 个 RAG works（另有 Naive / Standard RAG）及 7 个 reasoning 方法，
+  但默认生成器是 Llama3-8B、检索器是 E5-base、语料是 Wikipedia，不能直接套到
+  本项目单文档长 PDF + Qwen3-4B + 32K 的设置；
+- 训练型方法（Self-RAG、Ret-Robust、RQRAG、Search-R1 等）和自适应方法
+  （Adaptive-RAG/SKR）需要额外 checkpoint/分类器；压缩方法需要 LLMLingua 等模型。
+
+**决策**：不直接安装/运行整个 FlashRAG 的 benchmark，而是移植三种与本项目
+final prompt / 32K 预算 / 打分兼容的强基线到现有 `RetrieverKit` 和 runner：
+
+1. `rerank`：hybrid top-20 + `BAAI/bge-reranker-base` cross-encoder（参考 FlashRAG
+   CrossReranker），top-5；
+2. `iterretgen`：Iter-RetGen 两轮（问题 → 中间答案 → 问题+答案再检索），
+   参考 FlashRAG IterativePipeline；
+3. `ircot`：IRCoT-style 两轮 thought 检索（参考 FlashRAG IRCOTPipeline），但最终
+   答案仍用本项目统一的 answer/citation prompt，避免引用格式不可比。
+
+**范围与公平性**：只跑 dev 前 100 题 pilot，不跑全量 dev/test；与已有
+`results_pilot32k` 合并分析，参考方法设为 `hybrid`。所有方法共用 chunk、32K 预算、
+最终 prompt 和打分器；中间步骤单独记录。详见
+`docs/FLASHRAG_STRONG_BASELINES.md`。
+
+**pilot 结果**：rerank .304、iterretgen .292、ircot .294；相对 hybrid 的点估计均为正
+（+.020~+.031），但 95% CI 均跨 0；相对 direct（.309）也均不显著。三条方法保留为
+强基线候选，但暂不扩展到全量 dev/test；成本（rerank 检索 4.7s/题、ircot 生成 8.8s）
+需要与收益一起报告。

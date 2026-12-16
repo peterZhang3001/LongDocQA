@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from src.generator import build_generator  # noqa: E402
+from src.methods.active import run_ircot, run_iterretgen  # noqa: E402
 from src.methods.pipeline import RetrieverKit, build_context, load_chunks  # noqa: E402
 from src.metrics import all_evidence_hit, answer_f1, answer_score, page_recall  # noqa: E402
 from src.prompts import build_prompt, parse_output  # noqa: E402
@@ -135,6 +136,7 @@ def run_one(args, cfg, questions, method: str, run_id: str, out_path: Path,
                 "api_request_id": None,
                 "api_attempts": 0,
                 "reasoning_chars": 0,
+                "intermediate_steps": [],
                 "dry_run": bool(args.dry_run),
                 "status": "ok",
                 "error": None,
@@ -142,13 +144,29 @@ def run_one(args, cfg, questions, method: str, run_id: str, out_path: Path,
             t0 = time.perf_counter()
             try:
                 chunks = chunks_for(args.dataset, sample["doc_id"], processed, chunk_cache)
-                t_r0 = time.perf_counter()
-                bundle = build_context(method, sample, chunks, kit, generator.count_tokens, cfg)
-                t_retr = time.perf_counter() - t_r0
-
-                prompt = build_prompt(sample["question"], bundle.context)
-                res = generator.generate(prompt, max_new_tokens=int(
-                    (cfg.get("generation", {}) or {}).get("max_new_tokens", 128)))
+                if method == "iterretgen":
+                    active = run_iterretgen(
+                        sample, chunks, kit, generator.count_tokens, cfg, generator)
+                    bundle = active["bundle"]
+                    res = active["generation"]
+                    intermediate = active["intermediate"]
+                    t_retr = active["retrieval_time"]
+                elif method == "ircot":
+                    active = run_ircot(
+                        sample, chunks, kit, generator.count_tokens, cfg, generator)
+                    bundle = active["bundle"]
+                    res = active["generation"]
+                    intermediate = active["intermediate"]
+                    t_retr = active["retrieval_time"]
+                else:
+                    t_r0 = time.perf_counter()
+                    bundle = build_context(method, sample, chunks, kit,
+                                           generator.count_tokens, cfg)
+                    t_retr = time.perf_counter() - t_r0
+                    prompt = build_prompt(sample["question"], bundle.context)
+                    res = generator.generate(prompt, max_new_tokens=int(
+                        (cfg.get("generation", {}) or {}).get("max_new_tokens", 128)))
+                    intermediate = []
                 parsed = parse_output(res.text)
 
                 cited_0 = [p - 1 for p in parsed["cited_pages_1based"]]
@@ -175,6 +193,7 @@ def run_one(args, cfg, questions, method: str, run_id: str, out_path: Path,
                     "api_request_id": getattr(res, "request_id", None),
                     "api_attempts": int(getattr(res, "attempts", 0) or 0),
                     "reasoning_chars": int(getattr(res, "reasoning_chars", 0) or 0),
+                    "intermediate_steps": intermediate,
                 })
                 record.update(score_record(args.dataset, sample, parsed, cited_0))
                 n_ok += 1
@@ -299,9 +318,49 @@ def main() -> int:
         })
     cfg_hash = sha256_short(hash_payload)
 
+    def method_specific_config(method: str) -> dict | None:
+        r = cfg.get("retrieval", {}) or {}
+        if method == "rerank":
+            rr = r.get("reranker", {}) or {}
+            return {
+                "algorithm": "rerank",
+                "first_stage": "hybrid",
+                "reranker": {
+                    "model": str(rr.get("model", "BAAI/bge-reranker-base")),
+                    "top_n": int(rr.get("top_n", 20)),
+                    "max_length": int(rr.get("max_length", 512)),
+                    "batch_size": int(rr.get("batch_size", 32)),
+                    "device": str(rr.get("device", "cpu")),
+                },
+            }
+        if method == "iterretgen":
+            ir = r.get("iterretgen", {}) or {}
+            return {
+                "algorithm": "iterretgen",
+                "first_stage": str(ir.get("first_stage", "hybrid")),
+                "rounds": int(ir.get("rounds", 2)),
+            }
+        if method == "ircot":
+            ic = r.get("ircot", {}) or {}
+            return {
+                "algorithm": "ircot",
+                "first_stage": str(ic.get("first_stage", "hybrid")),
+                "max_iter": int(ic.get("max_iter", 2)),
+                "thought_max_new_tokens": int(
+                    ic.get("thought_max_new_tokens", 64)),
+            }
+        return None
+
     summaries = []
+    run_hashes: dict[str, str] = {}
     for method in args.methods:
-        run_id = f"{args.dataset}:{method}:{cfg_hash}"
+        payload = dict(hash_payload)
+        extra = method_specific_config(method)
+        if extra:
+            payload["method_config"] = extra
+        method_hash = sha256_short(payload)
+        run_hashes[method] = method_hash
+        run_id = f"{args.dataset}:{method}:{method_hash}"
         # run_id keeps ':' for readability in records, but Windows forbids it in
         # directory names -> sanitise only the path component.
         out_path = out_root / run_id.replace(":", "_") / "predictions.jsonl"
@@ -313,6 +372,8 @@ def main() -> int:
         "config_file": args.config,
         "config": cfg,
         "config_hash": cfg_hash,
+        "run_hashes": run_hashes,
+        "methods": args.methods,
         "dataset": args.dataset,
         "split": args.split,
         "limit": args.limit,
