@@ -53,6 +53,8 @@ def load_dotenv(path: str | Path | None = None, override: bool = False) -> list[
             value = value[1:-1]
         else:
             value = value.split(" #", 1)[0].strip()
+        if not value:
+            continue
         if override or key not in os.environ:
             os.environ[key] = value
             loaded.append(key)

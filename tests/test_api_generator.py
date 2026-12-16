@@ -245,10 +245,10 @@ class TestDotenv(unittest.TestCase):
                 names = load_dotenv(p)
                 self.assertEqual(os.environ["DEEPSEEK_API_KEY"], "already-set")
                 self.assertEqual(os.environ["DASHSCOPE_API_KEY"], "sk-second")
-                self.assertEqual(os.environ["EMPTY_VALUE"], "")
+                self.assertNotIn("EMPTY_VALUE", os.environ)
                 self.assertNotIn("DEEPSEEK_API_KEY", names)
                 self.assertIn("DASHSCOPE_API_KEY", names)
-                self.assertIn("EMPTY_VALUE", names)
+                self.assertNotIn("EMPTY_VALUE", names)
 
     def test_missing_file_is_a_noop(self):
         with tempfile.TemporaryDirectory() as td:

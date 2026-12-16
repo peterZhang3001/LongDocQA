@@ -384,7 +384,7 @@ class APIGenerator(BaseGenerator):
             if not key:
                 raise RuntimeError(
                     f"environment variable {self.api_key_env} is not set; "
-                    f"export your API key there before running")
+                    f"set it in the repo .env or export it before running")
             self._api_key = key
         base = self.base_url.rstrip("/")
         self.endpoint = base if base.endswith("/chat/completions") \
