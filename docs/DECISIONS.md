@@ -265,3 +265,37 @@ figure/chart 的天花板不变。API 服务版本漂移属于外部有效性限
 1. 用 API 模型替换本地 4B 作为主模型 —— 改动项目资源设定与可复现性，且不能解决视觉题；
 2. 用 API 模型当裁判替代确定性指标 —— 会改变评测口径，与既有 dev 结果不可比；
 3. 先跑全量再判断 —— 先小样本 smoke/pilot 控成本，且当前尚未拿到 key。
+
+---
+
+## D-015（2026-12-16）：不把本地主 backbone 换成 Qwen3.5-4B
+
+**背景**：迁移到广州新实例需要重新下载模型；用户询问是否借机把本地
+`Qwen/Qwen3-4B-Instruct-2507` 换成 Qwen3.5 或 Qwen3.6 的 4B。
+
+**核查（2026-12-16）**：
+
+- Qwen 官方发布列表显示：Qwen3.5 的 0.8B/2B/4B/9B 等小模型已发布（2026-03-02）；
+  Qwen3.6 当前开源只有 27B 与 35B-A3B（2026-04-16/22），**没有 4B**；
+  `Qwen/Qwen3.6-4B` 的 Hugging Face 页面为 404。
+- `Qwen/Qwen3.5-4B` 确实存在，但它是**统一的视觉-语言模型**（配置
+  `Qwen3_5ForConditionalGeneration`，含 vision encoder），默认 thinking；模型卡给出
+  tokenizer 248,320、context 262K；`config.json` 标 `transformers_version: 4.57.0.dev0`。
+  当前 ModelArts 环境是 `transformers 4.53.1`，本项目 `HFGenerator` 只用
+  `AutoModelForCausalLM` + 单条 text prompt，不能直接换模型路径。
+- 换成 Qwen3.5-4B 需要：升级 transformers、改模型加载（VLM/视觉塔）、改 chat template
+  关闭 thinking、换 tokenizer 并重做 32K 预算口径。已完成的全量 dev（371×4）、
+  pilot（100×4）以及与 API 对比的页选择/截断集合都会失效，需要重跑。
+  而且本项目当前是 text-only 管线，不发送图片，视觉题 ceiling 不会因此提高。
+- Qwen3.6-4B 不存在，无法作为"同代 4B"备选；若要 Qwen3.5-4B，只能作为新的
+  独立 backbone，不能当 drop-in 替换。
+
+**决策**：主 backbone 保持 `Qwen/Qwen3-4B-Instruct-2507`；广州新实例只重新下载
+该模型与 `bge-small-en-v1.5`，不重跑已完成的 dev。若后续验证 Qwen3.5-4B，
+作为**独立补充 backbone**：优先用 DashScope API（模型名以控制台为准，需账户充值）
+跑小样本，或在主线完成后另做本地稳健性检查；不替换主结果、不覆盖已完成 dev。
+
+**依据**：
+- Qwen 官方模型列表：https://github.com/QwenLM/Qwen3.5
+- Qwen3.5-4B 模型卡：https://huggingface.co/Qwen/Qwen3.5-4B
+- Qwen3.5-4B 配置：https://huggingface.co/Qwen/Qwen3.5-4B/raw/main/config.json

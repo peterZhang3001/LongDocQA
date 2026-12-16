@@ -355,3 +355,16 @@ score ≈ (277*0.330 + 94*0.301)/371 ≈ 0.323，tokens ≈ 7.1k（direct 15.1k�
 - 恢复路径：重启/新建实例 → 检查 `/home/ma-user/work`（EVS 若保留，模型、processed 数据、
   结果都在）→ 系统盘的 pip 包会重置，需要重跑 triton-ascend 3.2.0 +
   sentence-transformers/PyMuPDF 修复 → Qwen 充值后在同一 `results_api_qwen36` 目录续跑。
+
+## 2026-12-16 晚 · 广州新实例；决定不切换主 4B
+
+- 用户把实例从贵阳换到广州，并预计需要重新下载模型。旧贵阳地址超时；广州候选域名
+  `dev-modelarts-cnsouth1.huaweicloud.com` 能解析，但 32424/22 端口都不通，仍需用户提供
+  新实例详情页的 **SSH host + port**。本地仍只有 `KeyPair-6eda.pem` / `KeyPair-7467.pem`
+  两个密钥（此前 6eda 可连、7467 被拒）。
+- 评估是否借机把主模型换成 Qwen3.5-4B：Qwen3.6-4B 当前官方未发布；Qwen3.5-4B 是
+  VLM、默认 thinking、tokenizer 248,320、config 标 transformers 4.57.0.dev0（当前环境
+  4.53.1），且换主模型会使已完成 dev 全部失效。决定保持 Qwen3-4B-Instruct-2507，见 D-015。
+- 拿到新地址后的操作：上传 `LongDocQA_phase2.zip` → 重新下载 Qwen3-4B + bge
+  （优先 HF 镜像）→ 修 triton/sentence-transformers/PyMuPDF → 验证；不重跑 dev。
+- Qwen API 账户仍欠费；DeepSeek pilot 已完成、Qwen direct/bm25 已完成，dense/hybrid 待充值后续跑。
