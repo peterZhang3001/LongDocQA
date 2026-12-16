@@ -585,3 +585,21 @@ python scripts/run_experiment.py --config configs/default.yaml \
 
 **注意**：`--only` 是子串匹配 sample_id/doc_id；`--max-context` 会写入 config hash，
 所以同一目录下 8K/16K/32K 的结果是不同 run_id，不会互相 resume。
+
+---
+
+## 注意：实例重启后 conda 环境会回到镜像默认值
+
+- **持久**：`/home/ma-user/work`（EVS，模型、数据、结果、仓库都在这里）
+- **不持久**：`~/anaconda3`（pip 装过的东西）、`~/.cache` 等。实例停止再启动后，
+  `sentence-transformers`、`PyMuPDF`、`triton-ascend==3.2.0` 等会丢失，报错
+  `AttrsDescriptor` 的 triton 问题会再次出现。
+
+处理方式（任选其一）：
+
+1. Notebook 第 2 节的两格现在会自动修复：缺包就 `pip install -r requirements.txt`
+   （自动跳过 torch 行），torch 导入失败且是 `AttrsDescriptor` 就安装 `triton-ascend==3.2.0`。
+   **重启实例后先跑这两格。**
+2. 或在终端跑 `bash scripts/bootstrap_modelarts.sh`（幂等：会重装依赖、检查 triton、跳过已下载模型）。
+
+提醒：如果当前内核已经 import 过 torch 且失败了，修完要 **Kernel → Restart Kernel** 再重试加载模型。

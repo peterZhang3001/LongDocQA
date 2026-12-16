@@ -184,3 +184,10 @@ python scripts/run_experiment.py ... --dataset multifieldqa --limit 2 --dry-run 
 - 发现 28 篇文档无可提取文本（253 题，全部不可提取）；属数据限制，报告时单列。
 - notebook 第 8/9 节改为 32K pilot（输出 `results_pilot32k/`），新增 64K 长文档探针。
 - 8K pilot 的逐题结果已留存（`results_pilot/`），后续作为上下文预算消融的一档。
+
+## 2026-12-16 · 重启后 conda 环境重置：triton 报错复发
+
+- 实例停止/重启后 pip 安装丢失，`triton-ascend` 回到 PyPI triton，`AttrsDescriptor` 再次出现。
+- 模型/结果在 `~/work` 持久，未受影响。
+- notebook 第 2 节增加自动修复格（缺依赖自动装 + AttrsDescriptor 自动换 triton-ascend）；
+  以后每次重启先跑这一格，或执行 bootstrap。
