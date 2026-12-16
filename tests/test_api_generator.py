@@ -220,12 +220,12 @@ class TestConfigExtends(unittest.TestCase):
                 load_config(root / "a.yaml")
 
     def test_project_api_configs_inherit_defaults(self):
-        for name in ("api_qwen30b.yaml", "api_deepseek.yaml"):
+        for name in ("api_qwen36.yaml", "api_deepseek.yaml"):
             cfg = load_config(ROOT / "configs" / name)
             self.assertEqual(cfg["generation"]["backend"], "api")
             self.assertEqual(cfg["generation"]["max_context_tokens"], 32768)
             self.assertEqual(cfg["generation"]["model"],
-                             "qwen3-30b-a3b-instruct-2507" if "qwen" in name
+                             "qwen3.6-27b" if "qwen" in name
                              else "deepseek-chat")
             self.assertEqual(cfg["retrieval"]["top_k"], 5)
             self.assertTrue(cfg["generation"]["tokenizer"])

@@ -305,3 +305,17 @@ score ≈ (277*0.330 + 94*0.301)/371 ≈ 0.323，tokens ≈ 7.1k（direct 15.1k�
 - 测试：79 passed（新增 18 项 API/config/.env 测试）；API 配置 `--dry-run` 3 题 × 2 方法通过（stub）。
 - 待办：等待用户提供 provider / 准确模型 ID / key；先 `check_api` 冒烟，再小样本 pilot；
   不跑全量/test。
+
+## 2026-12-16 晚 · 千问 API 确认 Qwen3.6-27B；新实例
+
+- 千问 API 模型改为 **Qwen3.6-27B**（API model id `qwen3.6-27b`，DashScope/Bailian），
+  配置从 `api_qwen30b.yaml` 重命名为 `configs/api_qwen36.yaml`。
+- 实测 tokenizer 不同：Qwen3.6-27B vocab 248,070 vs Qwen3-4B 151,669。为保持各 backbone
+  证据页与截断集合一致，预算仍固定用 Qwen3-4B tokenizer 作为代理；Qwen3.6-27B 的
+  实际 `prompt_tokens` 从 API `usage` 另行记录（D-014 已更新）。
+- 新 ModelArts 实例 `notebook-10847378-24ed-4c84-b196-0c650530d6b2`；`/home/ma-user/work`
+  持久盘保留模型、processed 数据、`results_dev`、`results_pilot32k`，按用户要求**不重跑 dev**。
+- 新实例环境重置：`triton` 回退到 3.6.0 导致 `import torch` 失败，缺
+  `sentence-transformers` / `PyMuPDF`；已在远端启动修复。
+- 本地 `.env` 已填好两个 key（不打印）；下一步：同步代码和 `.env` 到新实例，
+  `check_api` 冒烟后跑小样本 pilot（100 题 × 4 方法）。

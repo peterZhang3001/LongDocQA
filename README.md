@@ -55,10 +55,12 @@ python -m unittest discover -s tests -t .
 ## API backbone 补充对比（可选，不替换本地 4B 主实验）
 
 为检验方法排序是否随模型规模保持，可用 OpenAI-compatible API 追加两个 backbone：
-Qwen3-30B-A3B-Instruct-2507（DashScope）与 DeepSeek chat。它们与本地 4B 使用同一 prompt、
+Qwen3.6-27B（DashScope）与 DeepSeek chat。它们与本地 4B 使用同一 prompt、
 同一检索结果、同一 32K 预算、同一打分规则；上下文预算统一用 Qwen3 tokenizer 计量，
 API 实际 `prompt_tokens` 另行记录。详见 `docs/DECISIONS.md` D-014。
 这里的 "OpenAI-compatible" 只是 HTTP 接口格式（`/chat/completions`），**不接入 GPT/OpenAI 模型**。
+注：Qwen3.6-27B 的 tokenizer 与 Qwen3-4B 不同，预算仍固定用 Qwen3-4B tokenizer 计量，
+以保持各 backbone 看到相同的证据页与截断集合；Qwen3.6 的 API usage 另行记录。
 
 ```powershell
 # 1) 设置 key（不要写进仓库）
@@ -67,17 +69,17 @@ $env:DEEPSEEK_API_KEY  = "sk-..."
 # 也可以复制 .env.example 为 .env 填入；脚本会自动读取（已设环境变量优先，.env 已忽略）
 
 # 2) 连通性冒烟（1 次调用；不打印 key）
-python scripts/check_api.py --config configs/api_qwen30b.yaml
+python scripts/check_api.py --config configs/api_qwen36.yaml
 python scripts/check_api.py --config configs/api_deepseek.yaml
 
 # 3) 小样本 pilot（先不跑全量）
-python scripts/run_experiment.py --config configs/api_qwen30b.yaml `
+python scripts/run_experiment.py --config configs/api_qwen36.yaml `
   --dataset mmlong --split dev --methods direct bm25 dense hybrid `
-  --limit 100 --out-dir results_api_qwen30b
+  --limit 100 --out-dir results_api_qwen36
 
 # 4) 分析（每个 backbone 用独立目录）
-python scripts/analyze_results.py --dir results_api_qwen30b `
-  --dataset mmlong --out results_api_qwen30b/analysis.md
+python scripts/analyze_results.py --dir results_api_qwen36 `
+  --dataset mmlong --out results_api_qwen36/analysis.md
 ```
 
 模型 ID / 供应商可在 `configs/api_*.yaml` 中调整；Qwen 与 DeepSeek 的实际模型名、
@@ -86,7 +88,7 @@ python scripts/analyze_results.py --dir results_api_qwen30b `
 ## 目录
 
 ```
-configs/         YAML 配置（default / smoke_test / api_qwen30b / api_deepseek）
+configs/         YAML 配置（default / smoke_test / api_qwen36 / api_deepseek）
 src/
   metrics.py     评测指标（LongBench F1、ANLS、证据页、拒答）
   chunking.py    页内分块（chunk 不跨页，保证证据页可追溯）

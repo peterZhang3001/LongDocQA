@@ -37,8 +37,8 @@
 ## 案例 4 · 2026-12-16 · 实验设计讨论 + API 后端实现
 
 - **工具**：用户与外部 GPT 讨论（GPT 只作为建议来源，未作为实验模型）；DeepSeek Harness 主代理核查与实现。
-- **使用模块**：`docs/DECISIONS.md` D-014、`src/generator.py`（`APIGenerator`）、`src/utils.py`（`load_config` 的 `extends`）、`configs/api_qwen30b.yaml`、`configs/api_deepseek.yaml`、`scripts/check_api.py`。
-- **用途**：外部 GPT 建议给"4B 正答率偏低"增加 API 的 Qwen-30B 与 DeepSeek 作为并列对比。主代理先核查 dev 结果（四方法质量无显著差异；低分主因是图表题的 text-only 天花板与过度拒答），判断适合作为 **backbone 泛化补充**，不替换本地 4B 主实验，也不该先跑全量；随后实现通用的 OpenAI-compatible（HTTP 协议）后端与冒烟脚本，实际配置只指向 Qwen3-30B（DashScope）和 DeepSeek，**没有接入任何 GPT 模型**。
+- **使用模块**：`docs/DECISIONS.md` D-014、`src/generator.py`（`APIGenerator`）、`src/utils.py`（`load_config` 的 `extends`）、`configs/api_qwen36.yaml`、`configs/api_deepseek.yaml`、`scripts/check_api.py`。
+- **用途**：外部 GPT 建议给"4B 正答率偏低"增加 API 的千问与 DeepSeek 作为并列对比。主代理先核查 dev 结果（四方法质量无显著差异；低分主因是图表题的 text-only 天花板与过度拒答），判断适合作为 **backbone 泛化补充**，不替换本地 4B 主实验，也不该先跑全量；随后实现通用的 OpenAI-compatible（HTTP 协议）后端与冒烟脚本，实际配置只指向 Qwen3.6-27B（DashScope）和 DeepSeek，**没有接入任何 GPT 模型**。
 - **验证方式**：新增 18 项单元测试（mock 传输层覆盖 200/429/401/超时/坏 JSON/缺 usage/不泄露 key 等，另含 config `extends` 与 `.env` 读取），全量 79 项通过；用 API 配置 `--dry-run` 跑通 3 题 × 2 方法，确认 run_id/hash 与旧 dev hash `582f2f85` 不变；真实 API 调用尚未进行（等 key），任何 API 数字必须来自 `check_api` + 小样本 pilot 后才允许写入报告。
 - **未采纳的建议及原因**：
   1. **用 API 模型替换 4B 作为主结果** → 否决：改变项目资源设定与可复现性；且 API 仍是 text-only，解决不了图表题 ceiling（D-014）。

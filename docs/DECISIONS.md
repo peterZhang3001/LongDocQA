@@ -218,19 +218,20 @@ allocated; 20.21 GiB reserved; 352.73 MiB free)`，任何输出都没有生成�
    （`is_answerable=True` 子集拒答率 63.6%–69.7%）。
 
 因此，引入 API 模型**不能解决视觉题，但可以检验方法排序与截断结论是否随 backbone
-规模保持**，同时提高可提取题上的绝对分。用户提出由外部 GPT 建议增加 Qwen-30B 与
-DeepSeek 作为并列对比；评估后采纳为**补充实验**。
+规模保持**，同时提高可提取题上的绝对分。用户提出由外部 GPT 建议增加千问与
+DeepSeek 作为并列对比；评估后采纳为**补充实验**。用户随后确认千问模型为
+**Qwen3.6-27B**（API model id `qwen3.6-27b`，DashScope/Bailian）。
 
 **决策**：新增两个 API backbone（暂定配置见 `configs/`）：
 
-- Qwen3-30B-A3B-Instruct-2507，Alibaba DashScope/Bailian 兼容接口，
-  `configs/api_qwen30b.yaml`，环境变量 `DASHSCOPE_API_KEY`；
+- Qwen3.6-27B，Alibaba DashScope/Bailian 兼容接口，
+  `configs/api_qwen36.yaml`，环境变量 `DASHSCOPE_API_KEY`；
 - DeepSeek chat（`deepseek-chat`），`configs/api_deepseek.yaml`，环境变量
   `DEEPSEEK_API_KEY`。
 
 在同一 prompt、同一 32K 预算、同一检索与同一确定性打分下，跑 direct/bm25/dense/hybrid。
 **主结果仍以本地 Qwen3-4B-Instruct-2507 为准**；API 结果作为 "backbone 规模/能力泛化"
-补充，结果写入独立目录（如 `results_api_qwen30b/`、`results_api_deepseek/`），
+补充，结果写入独立目录（如 `results_api_qwen36/`、`results_api_deepseek/`），
 避免 `analyze_results.py` 按 method 选 run 时把不同 backbone 混在一起。
 
 这里采用的是 **OpenAI-compatible HTTP 协议**（`/chat/completions`），仅作为调用
@@ -239,9 +240,11 @@ Qwen/DeepSeek 的传输格式；**不接入任何 GPT 模型**。
 **公平性与可复现性约束**：
 
 - 所有 backbone 共享 `src/prompts.py`、同一份 chunk、同一 32K 上下文预算与同一打分规则；
-- 上下文预算统一用 Qwen3 tokenizer 计量（Qwen3-4B 与 Qwen3-30B 同 tokenizer），
-  从而各 backbone 看到**完全相同**的证据页与截断集合；DeepSeek 的实际
-  `prompt_tokens` 仍从 API `usage` 记录，并在论文中注明 "预算是 Qwen-token 口径"；
+- Qwen3.6-27B 的 tokenizer 与 Qwen3-4B 不同（vocab 248k vs 152k）。为保持各
+  backbone 看到**完全相同**的证据页与截断集合，上下文预算仍统一用 Qwen3-4B
+  tokenizer 作为固定代理计量；DeepSeek / Qwen3.6-27B 的实际 `prompt_tokens`
+  从 API `usage` 记录，并在论文中注明 "预算是 Qwen3-4B-token 口径"。
+  这是为跨 backbone 公平性做的有意设计，而非精度误差；
 - API 温度固定 0、非流式、单条 user message（与本地 HFGenerator 的单条消息模板对齐）；
   Qwen 在 `api_extra_body` 中关闭 thinking；
 - key 只从环境变量读取，不进入 git；`.env*`、`*.key` 已加入 `.gitignore`；

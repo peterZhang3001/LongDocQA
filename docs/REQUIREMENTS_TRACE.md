@@ -28,5 +28,5 @@
 | 本机 Python 3.14 过新，torch 无 wheel | 本地无法跑推理 | 用 3.11/3.12 建 venv；推理只在 ModelArts |
 | MMLongBench-Doc 纯文本子集仅约 305 题 | dev 集过小 | 文档级 5-fold CV；只保留 1 个可调阈值 |
 | 官方评测依赖 GPT-4o | 无法直接复现官方分数 | 用 ANLS 家族 + 本地抽取器，并声明协议差异 |
-| 4B 模型长上下文能力弱 | 结论混杂 | 单独报告"完整可容纳"子集；用 API 的 Qwen3-30B / DeepSeek 做 backbone 泛化补充（D-014） |
+| 4B 模型长上下文能力弱 | 结论混杂 | 单独报告"完整可容纳"子集；用 API 的 Qwen3.6-27B / DeepSeek 做 backbone 泛化补充（D-014） |
 | 数据版本变动（1091 vs 1082 题） | 结果不可复现 | 固定 `MMLONG_COMMIT.txt` 中的 commit |

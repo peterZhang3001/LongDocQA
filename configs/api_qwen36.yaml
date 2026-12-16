@@ -1,0 +1,26 @@
+# Supplementary API backbone: Qwen3.6-27B via Alibaba DashScope/Bailian
+# (OpenAI-compatible endpoint).  Set DASHSCOPE_API_KEY first:
+#
+#   $env:DASHSCOPE_API_KEY = "sk-..."        # PowerShell
+#   export DASHSCOPE_API_KEY="sk-..."        # bash
+#
+# The API key is read from the environment / .env and is never stored here.
+extends: default.yaml
+
+generation:
+  backend: api
+  model: qwen3.6-27b
+  api_base_url: https://dashscope.aliyuncs.com/compatible-mode/v1
+  api_key_env: DASHSCOPE_API_KEY
+  api_timeout: 300
+  api_max_retries: 5
+  api_min_interval: 0.0
+  temperature: 0.0
+  api_extra_body:
+    enable_thinking: false
+  # Qwen3.6-27B has a different tokenizer from Qwen3-4B (248k vs 152k vocab).
+  # We deliberately use the Qwen3-4B tokenizer as a fixed budget proxy so every
+  # backbone sees the same evidence pages and truncation set (D-014); the
+  # actual API prompt tokens are still recorded from the `usage` field.
+  # Qwen3.6-27B's native context window is 262K, so the 32K proxy budget is safe.
+  tokenizer: Qwen/Qwen3-4B-Instruct-2507

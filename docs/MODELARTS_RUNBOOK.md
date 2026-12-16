@@ -658,13 +658,15 @@ Notebook 第 9/10 节也能看，只需把第 9 节的 `PILOT_DIR` 改成 `'resu
 
 ---
 
-## 补充：API backbone（Qwen3-30B / DeepSeek）— 可在本机跑，不需要 NPU
+## 补充：API backbone（Qwen3.6-27B / DeepSeek）— 可在本机跑，不需要 NPU
 
 API 推理只依赖互联网 + tokenizer，不必占用 ModelArts 实例（本机可用
 `C:\Python314\python.exe`，`PYTHONPATH=libs;.` 时已有 `tokenizers`/`yaml`/`numpy`/`pandas`；
-或直接在已配置好的 ModelArts 终端跑）。上下文预算统一用 Qwen3 tokenizer 计量，
+或直接在已配置好的 ModelArts 终端跑）。上下文预算统一用 Qwen3-4B tokenizer 计量，
 所以 `tokenizer: Qwen/Qwen3-4B-Instruct-2507` 会优先走 `models/` 下已有目录，
 本地则首次从 HF 下载 tokenizer 文件（约 12 MB，可用 `HF_ENDPOINT=https://hf-mirror.com`）。
+注意 Qwen3.6-27B 自身的 tokenizer 与 Qwen3-4B 不同；固定用 4B tokenizer 只是
+为了保持各 backbone 证据页/截断集合一致，API 实际 `prompt_tokens` 会另行记录。
 
 ```bash
 # 1) key 只放环境变量，不写进仓库/.env 提交
@@ -673,15 +675,15 @@ export DEEPSEEK_API_KEY="sk-..."
 # 或复制 .env.example 为 .env 填入（脚本自动读取；已有环境变量优先；.env 已 gitignore）
 
 # 2) 1 次调用验证连通性（不打印 key；输出 returned_model / usage / 延迟）
-python scripts/check_api.py --config configs/api_qwen30b.yaml
+python scripts/check_api.py --config configs/api_qwen36.yaml
 python scripts/check_api.py --config configs/api_deepseek.yaml
 
 # 3) 小样本 pilot（先 100 题；每个 backbone 独立目录）
-python scripts/run_experiment.py --config configs/api_qwen30b.yaml \
+python scripts/run_experiment.py --config configs/api_qwen36.yaml \
     --dataset mmlong --split dev --limit 100 \
-    --methods direct bm25 dense hybrid --out-dir results_api_qwen30b
-python scripts/analyze_results.py --dir results_api_qwen30b \
-    --dataset mmlong --out results_api_qwen30b/analysis.md
+    --methods direct bm25 dense hybrid --out-dir results_api_qwen36
+python scripts/analyze_results.py --dir results_api_qwen36 \
+    --dataset mmlong --out results_api_qwen36/analysis.md
 ```
 
 说明：
