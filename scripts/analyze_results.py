@@ -108,7 +108,9 @@ def main() -> int:
     qpath = ROOT / "data" / "processed" / args.dataset / "questions.jsonl"
     if qpath.exists():
         qs = pd.DataFrame([json.loads(l) for l in open(qpath, encoding="utf-8")])
-        cols = [c for c in META_COLS if c in qs.columns]
+        # is_answerable is already in every prediction record; only merge the
+        # metadata columns that are missing (modality / evidence_extractable ...)
+        cols = [c for c in META_COLS if c in qs.columns and c not in rows.columns]
         if cols and "sample_id" in qs.columns:
             rows = rows.merge(qs.set_index("sample_id")[cols],
                               left_on="sample_id", right_index=True, how="left")

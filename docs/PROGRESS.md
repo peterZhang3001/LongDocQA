@@ -231,3 +231,17 @@ python scripts/run_experiment.py ... --dataset multifieldqa --limit 2 --dry-run 
 
 - 用户 dev（371×4）在终端跑完，需查看结果；新增单命令分析脚本（overall / strata / bootstrap）。
 - 本地用 5 题假 dev 数据验证脚本通过（输出结构正确）。
+
+## 2026-12-16 · 全量 dev（371 题 × 4 方法）完成
+
+- 质量：bm25 0.295 / dense 0.298 / direct 0.296 / hybrid 0.303；各均值 95% CI ≈ (0.25, 0.34)；
+  `direct - 各方法` 配对差 CI 全部跨 0（+0.001 / -0.001 / -0.007）→ **32K 下质量无显著差异**。
+- 分模态（n 为四方法合计）：
+  - text 0.33–0.39（dense 最好 0.390）
+  - table 0.14–0.20（bm25 最好 0.196）
+  - layout 0.19–0.31（direct 最好 0.306，n=36）
+  - chart 0.083–0.086、figure 0.034–0.045、mixed 0.035–0.081（视觉证据，文本管线天花板很低）
+  - unknown 0.86–0.92（多为不可答题，正确拒答得 1 分）
+- 结论方向：直接长上下文与检索质量持平；成本优势需从 Overall 表确认（pilot 为 9.8× token）。
+- 待补：Overall（tokens/gen_s/trunc_rate/cite_rate/peak_gb）、evidence_extractable 子集、trunc=False 子集、is_answerable 分项。
+- 发现 analyze_results.py 的 merge 冲突（is_answerable 已存在于记录），已修并新增拒答率表。
