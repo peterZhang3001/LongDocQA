@@ -635,3 +635,23 @@ ls -lh models/bge-small-en-v1.5/config.json
 **注意**：旧版 runner 的 resume 把 `status=error` 也当成已完成，直接重跑不会重试。
 已修（2026-12-16）：只跳过 `status=ok` 的记录，并把文件里的 error 行删除后重跑，保证每个 sample 只有一条。
 所以直接重跑同样的命令即可，不需要删 results。
+
+---
+
+## 看结果：`scripts/analyze_results.py`
+
+```bash
+cd /home/ma-user/work
+python scripts/analyze_results.py --dir results_dev
+python scripts/analyze_results.py --dir results_dev --out results_dev/analysis.md
+```
+
+输出：
+- 每个方法选最大 `n_ok` 的 run（避免同一目录多次运行混在一起）
+- Overall：n / ok / errors / tokens / gen_s / retrieval_s / score / trunc_rate / page_recall / all_hit / cite_rate / peak_gb
+- `evidence_extractable=True` 子集
+- `trunc=False` 子集（direct 真正看到全文）
+- 按 modality、按 is_answerable 的分项
+- 配对 bootstrap：各方法均值 95% CI 与 `direct - method` 差值 95% CI
+
+Notebook 第 9/10 节也能看，只需把第 9 节的 `PILOT_DIR` 改成 `'results_dev'` 再运行。

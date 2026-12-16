@@ -226,3 +226,8 @@ python scripts/run_experiment.py ... --dataset multifieldqa --limit 2 --dry-run 
 - 64K + 175K token 文档：OOM（15.95 GiB allocated，需再 1.19 GiB，总 29.49 GiB）。
 - 决定：固定 32K；15% 题目的文档被截断，分析时单列 "trunc=False 子集"。
 - notebook 探针格标注已测，不再重复。
+
+## 2026-12-16 · 新增 analyze_results.py
+
+- 用户 dev（371×4）在终端跑完，需查看结果；新增单命令分析脚本（overall / strata / bootstrap）。
+- 本地用 5 题假 dev 数据验证脚本通过（输出结构正确）。
