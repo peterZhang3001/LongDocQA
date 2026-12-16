@@ -190,3 +190,16 @@
 
 **数据限制**：28 篇文档文本提取为 0 token（共 253 题，且 `evidence_extractable` 全为 False），
 纯文本方法无法作答；按 D-011 做全量 1082 / 可提取 598 两层报告。
+
+---
+
+## D-013 补充（2026-12-16）：64K 探针 OOM，确认主实验用 32K
+
+`modelarts.bm.npu.arm.1snt9b1`（Ascend 910B4，32 GB HBM，可用 29.49 GiB）上，
+用 64K 上下文跑 mmdetection 文档（约 17.5 万 token）：
+`RuntimeError: NPU out of memory. Tried to allocate 1.19 GiB (15.95 GiB already
+allocated; 20.21 GiB reserved; 352.73 MiB free)`，任何输出都没有生成。
+
+结论：**`max_context_tokens` 固定 32768**（该预算下 100 题 pilot 峰值 9.53 GB）。
+>32K 的文档（约 15% 的题）按 head 截断，记录 `truncated`/`truncation_ratio`；
+分析时额外报告 "未截断子集" 的 direct 结果。64K 不再尝试，除非换更大显存卡。

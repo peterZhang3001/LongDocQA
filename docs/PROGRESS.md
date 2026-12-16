@@ -220,3 +220,9 @@ python scripts/run_experiment.py ... --dataset multifieldqa --limit 2 --dry-run 
 - `evidence_hit` 仅 0.038–0.128，`page_recall` 待看；需要检查模型是否按格式给出 `[Pages: ...]`。
 - 32K 峰值显存 9.53 GB，32 GB 卡足够；64K 可做探针。
 - 下一步：配对 bootstrap / 可提取子集 / 分模态（notebook 第 10 节），再跑全量 dev（371），最后 test（711）。
+
+## 2026-12-16 · 64K 探针 OOM
+
+- 64K + 175K token 文档：OOM（15.95 GiB allocated，需再 1.19 GiB，总 29.49 GiB）。
+- 决定：固定 32K；15% 题目的文档被截断，分析时单列 "trunc=False 子集"。
+- notebook 探针格标注已测，不再重复。
