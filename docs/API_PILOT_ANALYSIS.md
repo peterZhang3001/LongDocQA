@@ -82,7 +82,9 @@ Note: `tokens` are model-specific API/HF usage counts; the 32K context budget it
 - 三种 backbone 上 direct 都高于 bm25，但 direct−bm25 的 95% CI 均跨 0；
   DeepSeek 的 direct−dense（+0.070）和 direct−hybrid（+0.087）CI 不跨 0。
 - DeepSeek 在 `is_answerable=True` 题的拒答率明显低于 4B（direct 45.5% vs 68.8%）；
-  Qwen3.6 direct 为 67.5%，接近 4B，但引用率更低（direct cite_rate 0.24 vs 4B 0.44）。
+  Qwen3.6 direct 为 67.5%，接近 4B。总体 `cite_rate` 会被拒答题是否附页码影响：
+  Qwen3.6 direct 总体 0.24、4B 0.44，但在非拒答题中 Qwen 24/25、4B 26/26 都给出引用，
+  不能把总体差异读成格式遵从差异。
 - 相对 4B 的 direct 提升：Qwen3.6 +0.042（CI -0.001~+0.092）、DeepSeek +0.024
   （CI -0.039~+0.090）；n=100 且只有 14 篇文档，不能据此判定更强 backbone 带来显著提升。
 - 由于本子集 trunc_rate=0，**不能**回答“更长 backbone 是否仍会在 direct 被 32K 截断时退化”。

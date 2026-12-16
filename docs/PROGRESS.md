@@ -334,8 +334,10 @@ score ≈ (277*0.330 + 94*0.301)/371 ≈ 0.323，tokens ≈ 7.1k（direct 15.1k�
 - 配对 bootstrap：三 backbone 的 direct−bm25 CI 均跨 0；DeepSeek
   direct−dense +0.070（0.002, 0.141）、direct−hybrid +0.087（0.034, 0.149）显著；
   Qwen3.6/DeepSeek 的 direct 相对 4B 为 +0.042 / +0.024，CI 均跨 0。
-- DeepSeek 在 `is_answerable=True` 题上 direct 拒答率 45.5%（4B 为 68.8%）；
-  Qwen3.6 direct 引用率 0.24（4B 0.44）。这些先作为 pilot 观察，不作最终结论。
+- DeepSeek 在 `is_answerable=True` 题上 direct 拒答率 45.5%（4B 为 68.8%）。引用行为：
+  总体 `cite_rate` 受“拒答是否附页码”影响；非拒答题的引用率 Qwen3.6 为 24/25、4B 为 26/26，
+  都较高，不能把总体 cite_rate 差异当作格式遵从差异（DeepSeek 拒答附页码比例较高，
+  后续单独分析）。这些先作为 pilot 观察，不作最终结论。
 - 新实例通过 `KeyPair-6eda.pem` 可连（`KeyPair-7467.pem` 被拒）；旧 dev/pilot 结果和
   模型保留，未重跑 dev；已修复 triton 3.6、sentence-transformers/PyMuPDF 环境问题。
 - 新增 `scripts/analyze_backbones.py`（可用 `--min-n` 过滤未完成 run）；79 tests 通过。

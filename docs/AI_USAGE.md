@@ -51,7 +51,7 @@
 - **用途**：按用户要求先跑小样本（dev 前 100 题、4 方法）：DeepSeek 已完成 400/400；Qwen 的 direct/bm25 各 100/100，dense 4/100、hybrid 0/100 时阿里云返回 HTTP 400 `Arrearage`（账户欠费），立即停止 Qwen 进程。
 - **验证方式**：先做 `check_api` 1 次 × 2 模型、3 题 × 4 方法 pipeline smoke；检查 JSONL 的 status/usage/finish_reason；结果由 `analyze_backbones.py` 生成，并用 `--min-n 50` 排除 Qwen 未完成的 dense。看到 `Arrearage` 后没有把 error 行当结果，也没有继续重试烧额度；确认旧 `results_dev` 仍完整、未重跑 dev。Qwen 成功调用约 1.03M input tokens，DeepSeek 约 1.15M input tokens。
 - **未采纳**：
-  1. **因 Qwen 引用率低（direct 0.24 vs 4B 0.44）临时改 prompt** → 否决：会破坏所有 backbone 的 prompt 一致性与已完成的 dev，先记录为格式遵从差异；
+  1. **因 Qwen 总体 cite_rate 低（direct 0.24 vs 4B 0.44）而改 prompt** → 否决：拆开看，Qwen 在非拒答题中引用 24/25、4B 为 26/26，总体差异主要来自拒答题是否附页码，不应据此改 prompt；这也说明 `cite_rate` 总体指标会混入拒答行为。
   2. **把 100 题 pilot 当最终结论** → 否决：这 100 题来自 14 篇 ≤32K 文档、`trunc_rate=0`，回答不了 direct 长文本截断问题，需另跑长文档子集；
   3. **欠费后继续调用或伪造结果** → 否决：等待用户充值，再续跑。
 
