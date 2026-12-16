@@ -100,6 +100,7 @@ python scripts/analyze_backbones.py `
 
 模型 ID / 供应商可在 `configs/api_*.yaml` 中调整；Qwen 与 DeepSeek 的实际模型名、
 日期和 `returned_model` 必须写进报告。API 模型仍是 text-only 管线，无法回答图表题。
+长文档 50 题子集的完整结果与配对 bootstrap 见 `docs/LONGDOC_ANALYSIS.md`。
 
 ## 目录
 

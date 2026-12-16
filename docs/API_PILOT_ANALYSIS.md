@@ -12,7 +12,8 @@
 `deepseek-flash` 指向 **DeepSeek-V4.1-Flash-1214**；不是 V4.1 Pro
 （Pro 的 API ID 为 `deepseek-v4-pro`）。本批运行日期为 2026-12-16。详见 D-017。
 **重要限制**：这 100 题只来自 14 篇文档且全部能放进 32K，**没有覆盖 >32K 的
-direct 截断情境**；需要另跑长文档子集。本表是小样本，不是正式 dev/test 结果。
+direct 截断情境**；已在 `docs/LONGDOC_ANALYSIS.md` 补跑 50 题长文档子集。
+本表是小样本，不是正式 dev/test 结果。
 
 ## Sample coverage
 
@@ -102,6 +103,6 @@ Note: `tokens` are model-specific API/HF usage counts; the 32K context budget it
 
 ## 下一步
 
-1. 从 dev 的 94 道 direct 截断题（11 篇文档）取约 50 题跑 API backbone，检验长文本下
-   direct 是否退化；需要先确认 Qwen 账户余额，再决定是否跑。
+1. 长文档 50 题子集已完成（见 `docs/LONGDOC_ANALYSIS.md`）：在该子集上 direct 均被截断，
+   且显著低于 dense/hybrid；换 backbone 未能消除该差距。
 2. 暂不跑全量 dev/test；CEBR 与其余实验另行推进。

@@ -318,7 +318,8 @@ figure/chart 的天花板不变。API 服务版本漂移属于外部有效性限
 
 **执行**：本地 Qwen3-4B 直接复用 `results_dev` 并按 sample-file 过滤，不重跑；
 Qwen3.6-27B 与 DeepSeek 在相同 50 题、4 方法、同一 32K 预算下运行。保持全量 dev/test
-不动。这是按截断结构做的分层子集，不按 API 分数挑选。
+不动。这是按截断结构做的分层子集，不按 API 分数挑选。结果见
+`docs/LONGDOC_ANALYSIS.md`。
 
 ---
 

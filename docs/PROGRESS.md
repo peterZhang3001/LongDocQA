@@ -391,3 +391,28 @@ score ≈ (277*0.330 + 94*0.301)/371 ≈ 0.323，tokens ≈ 7.1k（direct 15.1k�
 - 该 100 题全部 ≤32K、`trunc_rate=0`；长文档 direct 截断问题仍需另取约 50 题小样本。
 - 更新了 `docs/API_PILOT_ANALYSIS.md`（完整版）、AI 使用记录案例 6；
   主模型仍 Qwen3-4B（D-015），未重跑 dev，未跑全量/test。
+
+## 2026-12-16 深夜 · DeepSeek 版本核查与长文档 50 题子集
+
+- 用户询问 DeepSeek 接的是不是 V4.1。核查：`check_api` 与 pilot 的 400 条记录
+  `returned_model` 均为 `deepseek-flash`；官方 2026-12-14 更新日志说明当前
+  `deepseek-flash` 是 **DeepSeek-V4.1-Flash-1214**，不是 V4.1 Pro。
+  配置仍用兼容别名 `deepseek-chat`；记录版本见 D-017。
+- 新增 `--sample-file`（精确 sample_id 子集；文本/JSON 均可；子集 hash 独立）并给
+  `analyze_backbones.py` / `analyze_results.py` 增加同名字典过滤；补充 3 项单元测试，
+  本地与远端均 **82 passed**。
+- 先固定长文档选择规则（D-016）：从 `results_dev` 的 94 道 direct 截断题中，
+  按 `doc_id × is_answerable` 分层、Hamilton 分配、`random.Random(42)` 抽取 50 题
+  （43 answerable + 7 unanswerable，覆盖 11 篇文档），写入
+  `data/splits/mmlong_dev_longdoc50.json`；之后才跑 API。
+- 结果目录：`results_longdoc_api_qwen36`（run hash deadafcf）与
+  `results_longdoc_api_deepseek`（run hash 1aa29cad），各 50×4 条；合计
+  **400/400 ok、0 error**。4B 不做新推理，只从 `results_dev`（582f2f85）过滤。
+- 长文档结果（score；direct 在该子集全部截断）：Qwen3-4B direct .191、
+  Qwen3.6-27B direct .259、DeepSeek-V4.1-Flash direct .202；同一批题上 dense 分别为
+  .371 / .393 / .387。direct−dense 的 95% CI 在三个 backbone 上都不跨 0；
+  跨 backbone 的 direct 差值 CI 均跨 0。
+- 已生成 `docs/LONGDOC_ANALYSIS.md`、远端 `results_longdoc_analysis.md`、
+  `results_longdoc_4b_analysis.md`、两个 API 目录各自的 `analysis.md`；本地结果副本在
+  `.tmp/results_longdoc_api_{qwen36,deepseek}/`。
+- 未重跑 dev、未跑 test；主 backbone 仍为 Qwen3-4B；CEBR / 消融 / 失败案例继续。

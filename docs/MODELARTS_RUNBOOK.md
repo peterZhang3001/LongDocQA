@@ -684,15 +684,33 @@ python scripts/run_experiment.py --config configs/api_qwen36.yaml \
     --methods direct bm25 dense hybrid --out-dir results_api_qwen36
 python scripts/analyze_results.py --dir results_api_qwen36 \
     --dataset mmlong --out results_api_qwen36/analysis.md
+
+# 4) 长文档子集（50 题；预注册规则见 data/splits/mmlong_dev_longdoc50.json）
+python scripts/run_experiment.py --config configs/api_qwen36.yaml \
+    --dataset mmlong --split dev \
+    --methods direct bm25 dense hybrid \
+    --sample-file data/splits/mmlong_dev_longdoc50.json \
+    --out-dir results_longdoc_api_qwen36
+
+# 5) 同一 50 题上做三 backbone 配对分析（4B 复用 results_dev 并过滤）
+python scripts/analyze_backbones.py \
+    --dirs results_dev results_longdoc_api_qwen36 results_longdoc_api_deepseek \
+    --labels Qwen3-4B Qwen3.6-27B DeepSeek-V4.1-Flash \
+    --sample-file data/splits/mmlong_dev_longdoc50.json \
+    --dataset mmlong --bootstrap 5000 --out results_longdoc_analysis.md
 ```
 
 说明：
 - 配置继承 `default.yaml`（`extends`），除 generation 的 backend/endpoint/model/tokenizer 外，
   检索、分块、prompt、32K 预算、打分全部与本地 4B 一致；
-- `deepseek-chat` 是滚动 alias；每条记录的 `returned_model`、`api_request_id` 与 meta 的
-  `created_at` 用于报告固定版本，不要把别名当成永久不变的模型版本；
+- 配置沿用兼容别名 `deepseek-chat`；2026-12-16 实测 `returned_model=deepseek-flash`，
+  按官方 2026-12-14 更新日志对应 DeepSeek-V4.1-Flash-1214（官方现用模型 ID 为
+  `deepseek-flash`）。每条记录的 `returned_model`、`api_request_id` 与 meta 的
+  `created_at` 用于报告固定版本，不要把别名当成永久不变的模型版本（D-017）；
 - API 结果**不要**与本地 `results_dev/` 混在一个目录里，否则 `analyze_results.py` 的
   "按 method 选最大 n_ok" 会把不同 backbone 的 run 混选；
 - API 仍是 text-only，图表/图片题不会因此变好；报告里按 modality / evidence_extractable
   分层，并说明视觉题限制；
-- 真实 API 结果尚未产生（截至 2026-12-16 仅完成 mock 测试与 dry-run）。
+- 截至 2026-12-16：100 题 pilot 的三 backbone × 4 方法已完成；长文档 50 题子集
+  （Qwen3.6-27B / DeepSeek；50×4×2 = 400 条，0 error）也已完成，结果见
+  `docs/LONGDOC_ANALYSIS.md`。

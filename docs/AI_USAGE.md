@@ -63,6 +63,21 @@
 - **验证方式**：续跑日志确认 direct/bm25 各跳过 100 条、dense 重试 96 条（4 条保留）、hybrid 重试 100 条；最终 400/400 ok、0 error。用 `analyze_backbones.py` 重算 Cross-backbone 表；确认主模型未更换、dev 未重跑。续跑前重装了 triton-ascend/ sentence-transformers/PyMuPDF 并验证导入。
 - **未采纳**：未在 Qwen 余额未确认时扩大为长文档子集或 test；仅在原 pilot 上补齐缺失方法。长文档子集（11 篇 >32K 文档）留待下一步确认。
 
+## 案例 7 · 2026-12-16 · DeepSeek 版本核查与长文档子集
+
+- **工具**：DeepSeek Harness 主代理（贵阳实例 / 本机）；DeepSeek API、阿里云百炼 Qwen3.6-27B API；DeepSeek 官方 API 文档。
+- **使用模块**：`scripts/run_experiment.py`（新增 `--sample-file`）、`scripts/analyze_backbones.py`、`scripts/analyze_results.py`、`data/splits/mmlong_dev_longdoc50.json`、`docs/LONGDOC_ANALYSIS.md`。
+- **用途**：回答用户"DeepSeek 接的是 V4.1 吗"，并按用户要求先补长文档子集。
+- **验证方式**：
+  1. `check_api` 与 DeepSeek pilot 全部 400 条记录的 `returned_model` 均为 `deepseek-flash`；官方 2026-12-14 Change Log 写明 `deepseek-flash` 当前为 DeepSeek-V4.1-Flash-1214。
+  2. 先按 D-016 固定 50 题（分层、seed 42，写文件）再跑 API，没有按 API 分数挑题。
+  3. Qwen3.6 / DeepSeek 各 50×4 条，最终 200/200 与 200/200 ok、0 error；4B 直接复用 `results_dev` 过滤，不新造数字。
+  4. 用 `analyze_backbones.py --sample-file ...` 复核 sample coverage 为 50、三个 backbone 交集 50；本地与远端 82 tests 通过。
+- **未采纳的建议及原因**：
+  1. **因为配置写 `deepseek-chat` 就认为不是 V4.1** → 否决：API 实际返回模型和官方日志都指向 V4.1-Flash-1214；沿用别名是为了与已完成的 pilot 配置一致，不重跑。
+  2. **改成 `deepseek-v4-pro` 或重跑 DeepSeek pilot** → 否决：用户没有要求换 Pro；已完成的结果实际返回同一 `deepseek-flash`，重跑只会消耗额度，不改变模型。
+  3. **把 50 题 longdoc 结果外推成全量 dev/test** → 否决：n=50、11 篇文档，只能作为长文档截断情境的证据。
+
 ---
 
 ## 记录模板
