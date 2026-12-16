@@ -179,6 +179,34 @@ def main() -> int:
         lo, hi = bootstrap_ci(diff, B=args.bootstrap)
         lines.append(f"- {ref} - {m:7s}: {diff.mean():+.3f}  95%CI=({lo:+.3f}, {hi:+.3f})")
 
+    def paired_block(df: pd.DataFrame, title: str) -> None:
+        if df.empty:
+            lines.append(f"\n## {title}: empty\n")
+            return
+        p2 = df.pivot_table(index="sample_id", columns="method", values=score_col)
+        lines.append(f"\n## {title} (paired n={len(p2)})\n")
+        for m in p2.columns:
+            x = _num(p2[m]).values
+            lo, hi = bootstrap_ci(x, B=args.bootstrap)
+            lines.append(f"- {m:7s} mean={x[~np.isnan(x)].mean():.3f}  95%CI=({lo:.3f}, {hi:.3f})")
+        if "direct" in p2.columns:
+            for m in p2.columns:
+                if m == "direct":
+                    continue
+                diff = _num(p2["direct"] - p2[m]).dropna().values
+                lo, hi = bootstrap_ci(diff, B=args.bootstrap)
+                lines.append(f"- direct - {m:7s}: {diff.mean():+.3f}  95%CI=({lo:+.3f}, {hi:+.3f})")
+
+    if "evidence_extractable" in rows.columns:
+        paired_block(ok[ok["evidence_extractable"] == True], "paired: evidence_extractable=True")  # noqa: E712
+    if "is_answerable" in rows.columns:
+        paired_block(ok[ok["is_answerable"] == True], "paired: is_answerable=True")  # noqa: E712
+    if "truncated" in rows.columns:
+        ids_nt = set(ok[(ok["method"] == "direct") & (ok["truncated"] == False)]["sample_id"])  # noqa: E712
+        ids_tr = set(ok[(ok["method"] == "direct") & (ok["truncated"] == True)]["sample_id"])   # noqa: E712
+        paired_block(ok[ok["sample_id"].isin(ids_nt)], "paired: direct not truncated")
+        paired_block(ok[ok["sample_id"].isin(ids_tr)], "paired: direct truncated")
+
     text = "\n".join(lines)
     print(text)
     if args.out:
