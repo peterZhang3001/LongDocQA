@@ -200,3 +200,23 @@ python scripts/run_experiment.py ... --dataset multifieldqa --limit 2 --dry-run 
 - `read_jsonl` 改用 utf-8-sig，兼容 Windows/PowerShell 写入的 BOM。
 - 新增单元测试（61 项）；本地模拟 error→retry 验证通过（2 行最终均 ok，无重复）。
 - `scripts/run_experiment.py` 仍待真实 pilot 验证。
+
+---
+
+## 2026-12-16 · 32K pilot（100 题 × 4 方法）完成
+
+400/400 `status=ok`，dense/hybrid 修复后 0 error。汇总：
+
+| method | n | mean tokens | mean gen s | score | trunc_rate | evidence_hit | peak GB |
+|---|---|---|---|---|---|---|---|
+| bm25 | 100 | 949.1 | 1.985 | 0.272 | 0 | 0.128 | 7.80 |
+| dense | 100 | 939.9 | 1.336 | 0.261 | 0 | 0.038 | 7.89 |
+| direct | 100 | 9310.8 | 2.707 | 0.309 | 0 | 0.103 | 9.53 |
+| hybrid | 100 | 968.9 | 1.842 | 0.273 | 0 | 0.051 | 7.89 |
+
+观察：
+- direct 分数略高（+0.037 vs bm25），但 token 约 **9.8 倍**、延迟约 1.4–2 倍；n=100 需配对 bootstrap 才能判断显著性。
+- 前 100 题文档全部 ≤32K（trunc=0）；全量中 >32K 的题占约 15%，需要全量 dev 才能看到截断影响。
+- `evidence_hit` 仅 0.038–0.128，`page_recall` 待看；需要检查模型是否按格式给出 `[Pages: ...]`。
+- 32K 峰值显存 9.53 GB，32 GB 卡足够；64K 可做探针。
+- 下一步：配对 bootstrap / 可提取子集 / 分模态（notebook 第 10 节），再跑全量 dev（371），最后 test（711）。
