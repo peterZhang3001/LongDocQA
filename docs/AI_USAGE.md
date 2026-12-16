@@ -39,10 +39,21 @@
 - **工具**：用户与外部 GPT 讨论（GPT 只作为建议来源，未作为实验模型）；DeepSeek Harness 主代理核查与实现。
 - **使用模块**：`docs/DECISIONS.md` D-014、`src/generator.py`（`APIGenerator`）、`src/utils.py`（`load_config` 的 `extends`）、`configs/api_qwen36.yaml`、`configs/api_deepseek.yaml`、`scripts/check_api.py`。
 - **用途**：外部 GPT 建议给"4B 正答率偏低"增加 API 的千问与 DeepSeek 作为并列对比。主代理先核查 dev 结果（四方法质量无显著差异；低分主因是图表题的 text-only 天花板与过度拒答），判断适合作为 **backbone 泛化补充**，不替换本地 4B 主实验，也不该先跑全量；随后实现通用的 OpenAI-compatible（HTTP 协议）后端与冒烟脚本，实际配置只指向 Qwen3.6-27B（DashScope）和 DeepSeek，**没有接入任何 GPT 模型**。
-- **验证方式**：新增 18 项单元测试（mock 传输层覆盖 200/429/401/超时/坏 JSON/缺 usage/不泄露 key 等，另含 config `extends` 与 `.env` 读取），全量 79 项通过；用 API 配置 `--dry-run` 跑通 3 题 × 2 方法，确认 run_id/hash 与旧 dev hash `582f2f85` 不变；真实 API 调用尚未进行（等 key），任何 API 数字必须来自 `check_api` + 小样本 pilot 后才允许写入报告。
+- **验证方式**：新增 18 项单元测试（mock 传输层覆盖 200/429/401/超时/坏 JSON/缺 usage/不泄露 key 等，另含 config `extends` 与 `.env` 读取），全量 79 项通过；用 API 配置 `--dry-run` 跑通 3 题 × 2 方法，确认 run_id/hash 与旧 dev hash `582f2f85` 不变。本案完成时真实 API 调用尚未进行；实际运行见案例 5。任何 API 数字必须来自 `check_api` + 小样本 pilot 后才允许写入报告。
 - **未采纳的建议及原因**：
   1. **用 API 模型替换 4B 作为主结果** → 否决：改变项目资源设定与可复现性；且 API 仍是 text-only，解决不了图表题 ceiling（D-014）。
-  2. **先跑全量再判断** → 否决：先 `check_api` 与 pilot 控成本/风险；当前没有 key，不能伪造 API 结果。
+  2. **先跑全量再判断** → 否决：先 `check_api` 与 pilot 控成本/风险；本案完成时还没有 key，不能伪造 API 结果。
+
+## 案例 5 · 2026-12-16 · API 小样本 pilot 与账户异常处理
+
+- **工具**：DeepSeek Harness 主代理（本机 / 新 ModelArts 实例），阿里云百炼 Qwen3.6-27B API、DeepSeek API。
+- **使用模块**：`configs/api_qwen36.yaml`、`configs/api_deepseek.yaml`、`scripts/run_experiment.py`、`scripts/analyze_backbones.py`；结果见 `docs/API_PILOT_ANALYSIS.md`。
+- **用途**：按用户要求先跑小样本（dev 前 100 题、4 方法）：DeepSeek 已完成 400/400；Qwen 的 direct/bm25 各 100/100，dense 4/100、hybrid 0/100 时阿里云返回 HTTP 400 `Arrearage`（账户欠费），立即停止 Qwen 进程。
+- **验证方式**：先做 `check_api` 1 次 × 2 模型、3 题 × 4 方法 pipeline smoke；检查 JSONL 的 status/usage/finish_reason；结果由 `analyze_backbones.py` 生成，并用 `--min-n 50` 排除 Qwen 未完成的 dense。看到 `Arrearage` 后没有把 error 行当结果，也没有继续重试烧额度；确认旧 `results_dev` 仍完整、未重跑 dev。Qwen 成功调用约 1.03M input tokens，DeepSeek 约 1.15M input tokens。
+- **未采纳**：
+  1. **因 Qwen 引用率低（direct 0.24 vs 4B 0.44）临时改 prompt** → 否决：会破坏所有 backbone 的 prompt 一致性与已完成的 dev，先记录为格式遵从差异；
+  2. **把 100 题 pilot 当最终结论** → 否决：这 100 题来自 14 篇 ≤32K 文档、`trunc_rate=0`，回答不了 direct 长文本截断问题，需另跑长文档子集；
+  3. **欠费后继续调用或伪造结果** → 否决：等待用户充值，再续跑。
 
 ---
 

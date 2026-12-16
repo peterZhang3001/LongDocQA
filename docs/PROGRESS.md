@@ -319,3 +319,24 @@ score ≈ (277*0.330 + 94*0.301)/371 ≈ 0.323，tokens ≈ 7.1k（direct 15.1k�
   `sentence-transformers` / `PyMuPDF`；已在远端启动修复。
 - 本地 `.env` 已填好两个 key（不打印）；下一步：同步代码和 `.env` 到新实例，
   `check_api` 冒烟后跑小样本 pilot（100 题 × 4 方法）。
+
+## 2026-12-16 晚 · API 小样本 pilot（100 题 × 4 方法）
+
+- 详细结果见 `docs/API_PILOT_ANALYSIS.md`。样本为 dev 前 100 题（14 篇文档，
+  全部 ≤32K，`trunc_rate=0`），不是正式 dev/test。
+- **DeepSeek**：4 方法 × 100 题 = **400/400 ok**。
+  Overall score：direct 0.332、bm25 0.295、dense 0.263、hybrid 0.245。
+- **Qwen3.6-27B**：direct 100/100、bm25 100/100 完成；dense 4/100、hybrid 0/100 时
+  阿里云返回 HTTP 400 `Arrearage`（账户欠费），已立即停止 Qwen 进程；错误行保留，
+  充值后同命令可续跑（runner 会删除 error 行并重试）。Overall score：
+  direct 0.351、bm25 0.315。
+- 同 100 题本地 4B pilot：direct 0.309、bm25 0.272、dense 0.261、hybrid 0.273。
+- 配对 bootstrap：三 backbone 的 direct−bm25 CI 均跨 0；DeepSeek
+  direct−dense +0.070（0.002, 0.141）、direct−hybrid +0.087（0.034, 0.149）显著；
+  Qwen3.6/DeepSeek 的 direct 相对 4B 为 +0.042 / +0.024，CI 均跨 0。
+- DeepSeek 在 `is_answerable=True` 题上 direct 拒答率 45.5%（4B 为 68.8%）；
+  Qwen3.6 direct 引用率 0.24（4B 0.44）。这些先作为 pilot 观察，不作最终结论。
+- 新实例通过 `KeyPair-6eda.pem` 可连（`KeyPair-7467.pem` 被拒）；旧 dev/pilot 结果和
+  模型保留，未重跑 dev；已修复 triton 3.6、sentence-transformers/PyMuPDF 环境问题。
+- 新增 `scripts/analyze_backbones.py`（可用 `--min-n` 过滤未完成 run）；79 tests 通过。
+- **未跑全量 dev/test**；Qwen 充值后先续跑 dense/hybrid，再决定是否跑长文档子集。
