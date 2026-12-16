@@ -1,4 +1,4 @@
-﻿# ModelArts 使用手册（什么时候用、怎么用、怎么不烧钱）
+# ModelArts 使用手册（什么时候用、怎么用、怎么不烧钱）
 
 ## 一句话答案
 
@@ -655,3 +655,41 @@ python scripts/analyze_results.py --dir results_dev --out results_dev/analysis.m
 - 配对 bootstrap：各方法均值 95% CI 与 `direct - method` 差值 95% CI
 
 Notebook 第 9/10 节也能看，只需把第 9 节的 `PILOT_DIR` 改成 `'results_dev'` 再运行。
+
+---
+
+## 补充：API backbone（Qwen3-30B / DeepSeek）— 可在本机跑，不需要 NPU
+
+API 推理只依赖互联网 + tokenizer，不必占用 ModelArts 实例（本机可用
+`C:\Python314\python.exe`，`PYTHONPATH=libs;.` 时已有 `tokenizers`/`yaml`/`numpy`/`pandas`；
+或直接在已配置好的 ModelArts 终端跑）。上下文预算统一用 Qwen3 tokenizer 计量，
+所以 `tokenizer: Qwen/Qwen3-4B-Instruct-2507` 会优先走 `models/` 下已有目录，
+本地则首次从 HF 下载 tokenizer 文件（约 12 MB，可用 `HF_ENDPOINT=https://hf-mirror.com`）。
+
+```bash
+# 1) key 只放环境变量，不写进仓库/.env 提交
+export DASHSCOPE_API_KEY="sk-..."
+export DEEPSEEK_API_KEY="sk-..."
+
+# 2) 1 次调用验证连通性（不打印 key；输出 returned_model / usage / 延迟）
+python scripts/check_api.py --config configs/api_qwen30b.yaml
+python scripts/check_api.py --config configs/api_deepseek.yaml
+
+# 3) 小样本 pilot（先 100 题；每个 backbone 独立目录）
+python scripts/run_experiment.py --config configs/api_qwen30b.yaml \
+    --dataset mmlong --split dev --limit 100 \
+    --methods direct bm25 dense hybrid --out-dir results_api_qwen30b
+python scripts/analyze_results.py --dir results_api_qwen30b \
+    --dataset mmlong --out results_api_qwen30b/analysis.md
+```
+
+说明：
+- 配置继承 `default.yaml`（`extends`），除 generation 的 backend/endpoint/model/tokenizer 外，
+  检索、分块、prompt、32K 预算、打分全部与本地 4B 一致；
+- `deepseek-chat` 是滚动 alias；每条记录的 `returned_model`、`api_request_id` 与 meta 的
+  `created_at` 用于报告固定版本，不要把别名当成永久不变的模型版本；
+- API 结果**不要**与本地 `results_dev/` 混在一个目录里，否则 `analyze_results.py` 的
+  "按 method 选最大 n_ok" 会把不同 backbone 的 run 混选；
+- API 仍是 text-only，图表/图片题不会因此变好；报告里按 modality / evidence_extractable
+  分层，并说明视觉题限制；
+- 真实 API 结果尚未产生（截至 2026-12-16 仅完成 mock 测试与 dry-run）。

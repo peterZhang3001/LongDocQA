@@ -33,6 +33,7 @@ retrieval:
   query_instruction: "Represent this sentence for searching relevant passages: "
 
 generation:
+  backend: hf             # hf (local transformers) | api (OpenAI-compatible)
   model: Qwen/Qwen3-4B-Instruct-2507
   dtype: bfloat16
   do_sample: false

@@ -26,6 +26,11 @@ models/
 *.pem
 *.ppk
 .ssh/
+.env
+.env.*
+!.env.example
+*.key
+secrets/
 
 # Editors / OS
 .vscode/

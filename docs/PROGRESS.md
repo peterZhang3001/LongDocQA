@@ -287,3 +287,21 @@ score ≈ (277*0.330 + 94*0.301)/371 ≈ 0.323，tokens ≈ 7.1k（direct 15.1k�
 工程状态：
 - 已建立 ssh 闭环（本机 ssh → ModelArts `/home/ma-user/work`），完成 zip 同步、远程运行分析、取回结果。
 - 远端 `results_dev/analysis.md` 已生成（含新增的 subset 配对 bootstrap）。
+
+## 2026-12-16 · 新增 API backbone 接入（未跑全量）
+
+- 用户提出增加 Qwen-30B / DeepSeek 的 API 并列对比；评估结论：适合作为
+  "backbone 泛化" 补充，**不替换本地 4B 主实验**（绝对分低主要来自视觉题 + 过度拒答，
+  不是 direct 特有；dev 四方法质量无显著差异）。见 D-014。
+- 新代码：
+  - `src/generator.py` 新增 `APIGenerator`（OpenAI-compatible；stdlib urllib；
+    temperature=0；重试/指数退避/Retry-After；记录 usage、returned model、request id；
+    tokenizer 强校验，避免静默换 token 口径）；
+  - `src/utils.py` 的 `load_config` 支持 `extends` 深合并；
+  - 新增 `configs/api_qwen30b.yaml`、`configs/api_deepseek.yaml`、`scripts/check_api.py`；
+  - `scripts/run_experiment.py` 记录 `generation_backend` / `finish_reason` /
+    `returned_model` / `api_request_id` / `api_attempts` / `reasoning_chars`，
+    meta 增加 `created_at`；API run hash 独立，HF 旧 hash 保持不变（582f2f85 已验证）。
+- 测试：77 passed（新增 16 项 API/config 测试）；API 配置 `--dry-run` 3 题 × 2 方法通过（stub）。
+- 待办：等待用户提供 provider / 准确模型 ID / key；先 `check_api` 冒烟，再小样本 pilot；
+  不跑全量/test。

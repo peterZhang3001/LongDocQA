@@ -203,3 +203,62 @@ allocated; 20.21 GiB reserved; 352.73 MiB free)`，任何输出都没有生成�
 结论：**`max_context_tokens` 固定 32768**（该预算下 100 题 pilot 峰值 9.53 GB）。
 >32K 的文档（约 15% 的题）按 head 截断，记录 `truncated`/`truncation_ratio`；
 分析时额外报告 "未截断子集" 的 direct 结果。64K 不再尝试，除非换更大显存卡。
+
+---
+
+## D-014（2026-12-16）：API 模型作为 backbone 泛化补充对比，不替换本地 4B 主实验
+
+**背景**：全量 dev 的绝对分约 0.30，用户担心 "4B 正答率低、特别是 direct 长文本"。
+核查现有 dev 结果后，需要区分两件事：
+
+1. 在 32K 预算下，四个方法的全量 dev 质量**没有显著差异**：direct 0.296 / bm25 0.295 /
+   dense 0.298 / hybrid 0.303，配对 bootstrap 差值 CI 全部跨 0；
+2. 绝对分低的主因不是 direct，而是 (a) text-only 管线无法读取图表/图片中的证据
+   （figure/chart/mixed 的分数约 0.03–0.09），以及 (b) 过度拒答
+   （`is_answerable=True` 子集拒答率 63.6%–69.7%）。
+
+因此，引入 API 模型**不能解决视觉题，但可以检验方法排序与截断结论是否随 backbone
+规模保持**，同时提高可提取题上的绝对分。用户提出由外部 GPT 建议增加 Qwen-30B 与
+DeepSeek 作为并列对比；评估后采纳为**补充实验**。
+
+**决策**：新增两个 API backbone（暂定配置见 `configs/`）：
+
+- Qwen3-30B-A3B-Instruct-2507，Alibaba DashScope/Bailian 兼容接口，
+  `configs/api_qwen30b.yaml`，环境变量 `DASHSCOPE_API_KEY`；
+- DeepSeek chat（`deepseek-chat`），`configs/api_deepseek.yaml`，环境变量
+  `DEEPSEEK_API_KEY`。
+
+在同一 prompt、同一 32K 预算、同一检索与同一确定性打分下，跑 direct/bm25/dense/hybrid。
+**主结果仍以本地 Qwen3-4B-Instruct-2507 为准**；API 结果作为 "backbone 规模/能力泛化"
+补充，结果写入独立目录（如 `results_api_qwen30b/`、`results_api_deepseek/`），
+避免 `analyze_results.py` 按 method 选 run 时把不同 backbone 混在一起。
+
+这里采用的是 **OpenAI-compatible HTTP 协议**（`/chat/completions`），仅作为调用
+Qwen/DeepSeek 的传输格式；**不接入任何 GPT 模型**。
+
+**公平性与可复现性约束**：
+
+- 所有 backbone 共享 `src/prompts.py`、同一份 chunk、同一 32K 上下文预算与同一打分规则；
+- 上下文预算统一用 Qwen3 tokenizer 计量（Qwen3-4B 与 Qwen3-30B 同 tokenizer），
+  从而各 backbone 看到**完全相同**的证据页与截断集合；DeepSeek 的实际
+  `prompt_tokens` 仍从 API `usage` 记录，并在论文中注明 "预算是 Qwen-token 口径"；
+- API 温度固定 0、非流式、单条 user message（与本地 HFGenerator 的单条消息模板对齐）；
+  Qwen 在 `api_extra_body` 中关闭 thinking；
+- key 只从环境变量读取，不进入 git；`.env*`、`*.key` 已加入 `.gitignore`；
+- 每条记录新增 `generation_backend`、`finish_reason`、`returned_model`、`api_request_id`、
+  `api_attempts`、`reasoning_chars`；meta 增加 `created_at` 与 endpoint/tokenizer 描述；
+- `deepseek-chat` 是滚动 alias，结果里以 `returned_model` + 运行日期为准，报告需固定版本说明；
+- API run 的 hash 包含 backend / base_url / tokenizer / temperature / top_p / extra_body；
+  为保持已归档 dev 结果可复现，HF 路径的 hash 输入保持不变（仍为 `582f2f85`，已验证）。
+
+**不跑全量**：先 `scripts/check_api.py` 做 1 次连通性调用，再跑小样本 pilot 看分数、成本与
+延迟；确认后才决定是否跑全量 dev，test 仍按原计划延后。
+
+**限制**：API 模型仍是 text-only 管线，不能读取图表/图片；预期只改善 text/table 等可提取题，
+figure/chart 的天花板不变。API 服务版本漂移属于外部有效性限制，写入报告 "限制" 部分。
+
+**未采纳**：
+
+1. 用 API 模型替换本地 4B 作为主模型 —— 改动项目资源设定与可复现性，且不能解决视觉题；
+2. 用 API 模型当裁判替代确定性指标 —— 会改变评测口径，与既有 dev 结果不可比；
+3. 先跑全量再判断 —— 先小样本 smoke/pilot 控成本，且当前尚未拿到 key。

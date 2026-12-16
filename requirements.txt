@@ -7,6 +7,7 @@
 # do NOT pip-install this torch line there (bootstrap_modelarts.sh strips it).
 torch>=2.3,<2.10
 transformers>=4.53,<5
+tokenizers>=0.21          # API runs enforce the 32K budget with the Qwen tokenizer
 accelerate>=0.33
 sentence-transformers>=3.0,<6
 
@@ -21,6 +22,7 @@ tqdm>=4.66
 pytest>=8.0
 
 # Deliberately NOT used (see docs/DECISIONS.md):
+#   openai sdk     -> API backend uses stdlib urllib (one less dependency)
 #   rank_bm25      -> replaced by src/retrievers/bm25.py (unmaintained upstream)
 #   faiss / chroma -> in-document retrieval only, cosine on normalised vectors
 #   langchain ...  -> the assignment scores research design, not framework glue

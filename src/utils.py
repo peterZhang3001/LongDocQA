@@ -11,6 +11,7 @@ from typing import Any, Iterable
 
 __all__ = [
     "load_config",
+    "deep_merge",
     "read_jsonl",
     "write_jsonl",
     "append_jsonl",
@@ -22,22 +23,52 @@ __all__ = [
 ]
 
 
-def load_config(path: str | Path) -> dict[str, Any]:
+def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    """Recursively merge mappings; values from `override` win."""
+    out = dict(base)
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = deep_merge(out[key], value)
+        else:
+            out[key] = value
+    return out
+
+
+def load_config(path: str | Path, _seen: set[str] | None = None) -> dict[str, Any]:
     """Load a YAML config.
 
     Uses PyYAML when available; otherwise falls back to a small parser that
     understands the subset used by configs/*.yaml (nested maps, scalars,
     inline lists, comments).  The fallback exists so that `--dry-run` works on a
     machine without PyYAML; real runs should install PyYAML.
+
+    A config may set `extends: default.yaml` (relative to its own directory) to
+    inherit from another config; nested mappings are merged deeply.
     """
     path = Path(path)
+    seen = set(_seen or ())
+    resolved = str(path.resolve())
+    if resolved in seen:
+        raise ValueError(f"circular config extends involving {path}")
+    seen.add(resolved)
     text = path.read_text(encoding="utf-8")
     try:
         import yaml  # type: ignore
 
-        return yaml.safe_load(text)
+        raw = yaml.safe_load(text)
     except ImportError:
-        return _parse_simple_yaml(text)
+        raw = _parse_simple_yaml(text)
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, dict):
+        raise ValueError(f"config {path} must be a mapping")
+    parent = raw.pop("extends", None)
+    if parent:
+        base_path = Path(str(parent))
+        if not base_path.is_absolute():
+            base_path = path.parent / base_path
+        raw = deep_merge(load_config(base_path, seen), raw)
+    return raw
 
 
 def _parse_scalar(s: str) -> Any:

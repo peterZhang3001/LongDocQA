@@ -22,6 +22,7 @@ import json
 import sys
 import time
 import traceback
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -111,6 +112,7 @@ def run_one(args, cfg, questions, method: str, run_id: str, out_path: Path,
                 "dataset": args.dataset,
                 "method": method,
                 "model": (cfg.get("generation", {}) or {}).get("model", "stub"),
+                "generation_backend": getattr(generator, "backend", None),
                 "split": sample.get("split"),
                 "question": sample.get("question"),
                 "reference_answer": sample.get("reference_answer"),
@@ -127,6 +129,11 @@ def run_one(args, cfg, questions, method: str, run_id: str, out_path: Path,
                 "peak_device_memory": None,
                 "truncated": False,
                 "truncation_ratio": 0.0,
+                "finish_reason": None,
+                "returned_model": None,
+                "api_request_id": None,
+                "api_attempts": 0,
+                "reasoning_chars": 0,
                 "dry_run": bool(args.dry_run),
                 "status": "ok",
                 "error": None,
@@ -162,6 +169,11 @@ def run_one(args, cfg, questions, method: str, run_id: str, out_path: Path,
                     "peak_device_memory": res.peak_memory_gb,
                     "truncated": bundle.truncated,
                     "truncation_ratio": bundle.truncation_ratio,
+                    "finish_reason": getattr(res, "finish_reason", None),
+                    "returned_model": getattr(res, "returned_model", None),
+                    "api_request_id": getattr(res, "request_id", None),
+                    "api_attempts": int(getattr(res, "attempts", 0) or 0),
+                    "reasoning_chars": int(getattr(res, "reasoning_chars", 0) or 0),
                 })
                 record.update(score_record(args.dataset, sample, parsed, cited_0))
                 n_ok += 1
@@ -228,15 +240,18 @@ def main() -> int:
         return 1
 
     gen_cfg = cfg.get("generation", {}) or {}
+    backend = str(gen_cfg.get("backend", "hf")).strip().lower() or "hf"
     log(f"config={args.config} dataset={args.dataset} split={args.split} n={len(questions)} "
-        f"dry_run={args.dry_run} max_ctx={gen_cfg.get('max_context_tokens')} "
+        f"dry_run={args.dry_run} backend={backend} "
+        f"max_ctx={gen_cfg.get('max_context_tokens')} "
         f"max_new_tokens={gen_cfg.get('max_new_tokens')}")
     generator = build_generator(cfg, dry_run=args.dry_run)
+    log("generator: " + json.dumps(generator.describe(), ensure_ascii=False))
     kit = RetrieverKit(cfg, dry_run=args.dry_run, cache_dir=ROOT / str(
         (cfg.get("paths", {}) or {}).get("cache_dir", "cache")))
 
     model_name = (cfg.get("generation", {}) or {}).get("model", "stub")
-    cfg_hash = sha256_short({
+    hash_payload = {
         "model": model_name,
         "top_k": (cfg.get("retrieval", {}) or {}).get("top_k"),
         "rrf_c": (cfg.get("retrieval", {}) or {}).get("rrf_c"),
@@ -247,7 +262,20 @@ def main() -> int:
         # dry-run must never share a run_id with a real run: otherwise resume
         # treats stub records as "already done" and the real model is skipped.
         "dry_run": bool(args.dry_run),
-    })
+    }
+    if backend != "hf":
+        # Keep the original hash for the local HF backbone so archived dev
+        # results stay reproducible, but give API backbones their own run ids.
+        hash_payload.update({
+            "backend": backend,
+            "api_base_url": gen_cfg.get("api_base_url"),
+            "api_extra_body": gen_cfg.get("api_extra_body") or {},
+            "temperature": float(gen_cfg.get("temperature", 0.0)),
+            "top_p": (None if gen_cfg.get("top_p") is None
+                      else float(gen_cfg.get("top_p"))),
+            "tokenizer": gen_cfg.get("tokenizer"),
+        })
+    cfg_hash = sha256_short(hash_payload)
 
     summaries = []
     for method in args.methods:
@@ -259,6 +287,7 @@ def main() -> int:
                                  generator, kit, processed))
 
     meta = {
+        "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "config_file": args.config,
         "config": cfg,
         "config_hash": cfg_hash,

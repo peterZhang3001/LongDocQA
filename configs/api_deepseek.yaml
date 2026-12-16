@@ -1,0 +1,24 @@
+# Supplementary API backbone: DeepSeek chat (OpenAI-compatible endpoint).
+# Set DEEPSEEK_API_KEY first:
+#
+#   $env:DEEPSEEK_API_KEY = "sk-..."         # PowerShell
+#   export DEEPSEEK_API_KEY="sk-..."         # bash
+#
+# The API key is read from the environment and is never stored in this file.
+# `deepseek-chat` is a rolling alias: check the returned_model/created_at fields
+# in the results and pin the provider version when writing the report.
+extends: default.yaml
+
+generation:
+  backend: api
+  model: deepseek-chat
+  api_base_url: https://api.deepseek.com/v1
+  api_key_env: DEEPSEEK_API_KEY
+  api_timeout: 300
+  api_max_retries: 5
+  api_min_interval: 0.0
+  temperature: 0.0
+  # Deliberately use the Qwen3 tokenizer for budget accounting on every
+  # backbone, so all models see the same evidence and truncation set.  Actual
+  # DeepSeek prompt tokens are still recorded from the API usage field.
+  tokenizer: Qwen/Qwen3-4B-Instruct-2507
