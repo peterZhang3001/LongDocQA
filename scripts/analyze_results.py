@@ -151,6 +151,15 @@ def main() -> int:
         lines.append("\n## score by is_answerable\n")
         lines.append(md_table(piv.join(cnt)))
 
+    if "refused" in rows.columns and "is_answerable" in rows.columns:
+        ok2 = rows[rows["status"] == "ok"].copy()
+        ok2["refused"] = ok2["refused"].fillna(False).astype(bool)
+        ref = ok2.pivot_table(index="method", columns="is_answerable",
+                              values="refused", aggfunc="mean").round(3)
+        ref.columns = [f"refused(ans={c})" for c in ref.columns]
+        lines.append("\n## refusal rate by is_answerable\n")
+        lines.append(md_table(ref))
+
     # paired bootstrap
     ok = rows[rows["status"] == "ok"]
     score_col = "score_answer" if "score_answer" in ok else "score_f1"
