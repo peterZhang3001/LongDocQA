@@ -8,12 +8,16 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from src.utils import load_sample_ids  # noqa: E402
 
 META_COLS = ["modality", "evidence_extractable", "is_answerable"]
 
@@ -86,6 +90,8 @@ def main() -> int:
     ap.add_argument("--dataset", default="mmlong")
     ap.add_argument("--out", default="", help="optional markdown output path")
     ap.add_argument("--bootstrap", type=int, default=5000)
+    ap.add_argument("--sample-file", default="",
+                    help="restrict the analysis to these sample IDs")
     args = ap.parse_args()
 
     out_dir = Path(args.dir)
@@ -104,6 +110,12 @@ def main() -> int:
             lambda v: v if isinstance(v, list) else [])
 
     rows = pick_runs(rows)
+    if args.sample_file:
+        sample_path = Path(args.sample_file)
+        if not sample_path.is_absolute():
+            sample_path = ROOT / sample_path
+        ids = set(load_sample_ids(sample_path))
+        rows = rows[rows["sample_id"].astype(str).isin(ids)].copy()
 
     qpath = ROOT / "data" / "processed" / args.dataset / "questions.jsonl"
     if qpath.exists():

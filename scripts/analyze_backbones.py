@@ -14,12 +14,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from src.utils import load_sample_ids  # noqa: E402
+
 METHODS = ("direct", "bm25", "dense", "hybrid")
 
 
@@ -128,6 +133,8 @@ def main() -> int:
     ap.add_argument("--dataset", default="mmlong")
     ap.add_argument("--out", default="")
     ap.add_argument("--bootstrap", type=int, default=5000)
+    ap.add_argument("--sample-file", default="",
+                    help="restrict every backbone to these sample IDs")
     ap.add_argument("--min-n", type=int, default=1,
                     help="drop (backbone, method) groups with fewer ok rows than this")
     args = ap.parse_args()
@@ -139,6 +146,12 @@ def main() -> int:
     rows = pd.concat(
         [load_dir(d, args.dataset, label) for d, label in zip(args.dirs, args.labels)],
         ignore_index=True)
+    if args.sample_file:
+        sample_path = Path(args.sample_file)
+        if not sample_path.is_absolute():
+            sample_path = ROOT / sample_path
+        ids = set(load_sample_ids(sample_path))
+        rows = rows[rows["sample_id"].astype(str).isin(ids)].copy()
     dropped: list[str] = []
     if args.min_n > 1:
         sizes = rows.groupby(["backbone", "method"])["sample_id"].transform("size")
@@ -159,6 +172,9 @@ def main() -> int:
 
     score_col = "score_answer" if "score_answer" in rows.columns else "score_f1"
     lines = [f"result dirs: {list(zip(args.labels, args.dirs))}"]
+    if args.sample_file:
+        lines.append(f"sample-file={args.sample_file} "
+                     f"({len(load_sample_ids((ROOT / args.sample_file) if not Path(args.sample_file).is_absolute() else args.sample_file))} IDs)")
     if args.min_n > 1:
         lines.append(f"min-n={args.min_n}; dropped groups: {dropped or 'none'}")
     lines += coverage_lines(rows, args.labels)

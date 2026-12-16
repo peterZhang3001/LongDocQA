@@ -32,7 +32,8 @@ from src.generator import build_generator  # noqa: E402
 from src.methods.pipeline import RetrieverKit, build_context, load_chunks  # noqa: E402
 from src.metrics import all_evidence_hit, answer_f1, answer_score, page_recall  # noqa: E402
 from src.prompts import build_prompt, parse_output  # noqa: E402
-from src.utils import load_config, load_dotenv, read_jsonl, sha256_short  # noqa: E402
+from src.utils import (load_config, load_dotenv, load_sample_ids, read_jsonl,  # noqa: E402
+                       sha256_short)
 
 
 def log(msg: str) -> None:
@@ -211,6 +212,8 @@ def main() -> int:
     ap.add_argument("--limit", type=int, default=0, help="first N questions only")
     ap.add_argument("--only", default="",
                     help="keep only questions whose sample_id/doc_id contains this substring")
+    ap.add_argument("--sample-file", default="",
+                    help="JSON/text list of sample_ids to run (exact subset, keeps file order)")
     ap.add_argument("--max-context", type=int, default=0,
                     help="override generation.max_context_tokens (for budget probes)")
     ap.add_argument("--max-new-tokens", type=int, default=0,
@@ -232,6 +235,19 @@ def main() -> int:
     out_root = ROOT / args.out_dir
 
     questions = load_questions(args.dataset, args.split, processed)
+    sample_ids = None
+    if args.sample_file:
+        sample_path = Path(args.sample_file)
+        if not sample_path.is_absolute():
+            sample_path = ROOT / sample_path
+        sample_ids = load_sample_ids(sample_path)
+        by_id = {q["sample_id"]: q for q in questions}
+        missing = [sid for sid in sample_ids if sid not in by_id]
+        if missing:
+            log(f"{len(missing)} sample IDs from {args.sample_file} are not in "
+                f"{args.dataset}/{args.split}: {missing[:5]}")
+            return 1
+        questions = [by_id[sid] for sid in sample_ids]
     if args.only:
         questions = [q for q in questions
                      if args.only in str(q.get("sample_id", ""))
@@ -266,6 +282,9 @@ def main() -> int:
         # treats stub records as "already done" and the real model is skipped.
         "dry_run": bool(args.dry_run),
     }
+    if sample_ids is not None:
+        # A subset experiment must never share a run_id with the full split.
+        hash_payload["sample_ids"] = sample_ids
     if backend != "hf":
         # Keep the original hash for the local HF backbone so archived dev
         # results stay reproducible, but give API backbones their own run ids.
@@ -297,6 +316,8 @@ def main() -> int:
         "dataset": args.dataset,
         "split": args.split,
         "limit": args.limit,
+        "sample_file": args.sample_file,
+        "sample_ids": sample_ids,
         "dry_run": bool(args.dry_run),
         "generator": generator.describe(),
         "summaries": summaries,

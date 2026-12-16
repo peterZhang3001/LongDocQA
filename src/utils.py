@@ -12,6 +12,7 @@ from typing import Any, Iterable
 __all__ = [
     "load_config",
     "load_dotenv",
+    "load_sample_ids",
     "deep_merge",
     "read_jsonl",
     "write_jsonl",
@@ -59,6 +60,34 @@ def load_dotenv(path: str | Path | None = None, override: bool = False) -> list[
             os.environ[key] = value
             loaded.append(key)
     return loaded
+
+
+def load_sample_ids(path: str | Path) -> list[str]:
+    """Load an ordered, duplicate-free list of sample IDs.
+
+    Text files contain one sample ID per line (blank lines and ``#`` comments
+    are ignored).  JSON files contain either a list of IDs or an object with a
+    ``sample_ids`` list (the format used by data/splits/*longdoc*.json).
+    """
+    path = Path(path)
+    text = path.read_text(encoding="utf-8-sig")
+    if path.suffix.lower() == ".json":
+        data = json.loads(text)
+        if isinstance(data, dict):
+            data = data.get("sample_ids")
+        if not isinstance(data, list):
+            raise ValueError(f"{path}: expected a list or an object with sample_ids")
+        ids = [str(x).strip() for x in data]
+    else:
+        ids = [line.strip() for line in text.splitlines()
+               if line.strip() and not line.lstrip().startswith("#")]
+    if not ids:
+        raise ValueError(f"{path}: no sample IDs")
+    if any(not x for x in ids):
+        raise ValueError(f"{path}: empty sample ID")
+    if len(set(ids)) != len(ids):
+        raise ValueError(f"{path}: duplicate sample IDs")
+    return ids
 
 
 def deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
