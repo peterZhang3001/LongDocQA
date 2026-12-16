@@ -342,3 +342,16 @@ score ≈ (277*0.330 + 94*0.301)/371 ≈ 0.323，tokens ≈ 7.1k（direct 15.1k�
   模型保留，未重跑 dev；已修复 triton 3.6、sentence-transformers/PyMuPDF 环境问题。
 - 新增 `scripts/analyze_backbones.py`（可用 `--min-n` 过滤未完成 run）；79 tests 通过。
 - **未跑全量 dev/test**；Qwen 充值后先续跑 dense/hybrid，再决定是否跑长文档子集。
+
+## 2026-12-16 晚 · 新实例自动退出；本地已备份
+
+- 旧 SSH 地址 `dev-modelarts.cn-southwest-2.huaweicloud.com:32424` 连接超时；
+  无法从 SSH 确认是停止、重启还是释放（需在华为云控制台确认）。
+- **本地未丢**：`.tmp/results_dev`（371×4）、`.tmp/results_pilot32k`（100×4）、
+  `.tmp/results_api_deepseek`（100×4）、`.tmp/results_api_qwen36`（direct/bm25 完整、
+  dense/hybrid 含欠费错误行）均有副本；代码与文档已提交到 git（最新提交），
+  79 tests 通过。原始结果目录若需要长期保存，可另行复制进仓库/提交。
+- 用本机 `.env` 复验 Qwen：**仍返回 HTTP 400 `Arrearage`**（复验时）；充值前无法续跑。
+- 恢复路径：重启/新建实例 → 检查 `/home/ma-user/work`（EVS 若保留，模型、processed 数据、
+  结果都在）→ 系统盘的 pip 包会重置，需要重跑 triton-ascend 3.2.0 +
+  sentence-transformers/PyMuPDF 修复 → Qwen 充值后在同一 `results_api_qwen36` 目录续跑。
