@@ -245,3 +245,45 @@ python scripts/run_experiment.py ... --dataset multifieldqa --limit 2 --dry-run 
 - 结论方向：直接长上下文与检索质量持平；成本优势需从 Overall 表确认（pilot 为 9.8× token）。
 - 待补：Overall（tokens/gen_s/trunc_rate/cite_rate/peak_gb）、evidence_extractable 子集、trunc=False 子集、is_answerable 分项。
 - 发现 analyze_results.py 的 merge 冲突（is_answerable 已存在于记录），已修并新增拒答率表。
+
+---
+
+## 2026-12-16 · 全量 dev 完整分析（已通过 ssh 从远端取回）
+
+Overall（371 题/方法）：
+
+| method | tokens | gen_s | score | trunc_rate | page_recall | all_hit | cite_rate | peak GB |
+|---|---|---|---|---|---|---|---|---|
+| direct | 15061 | 3.998 | 0.296 | 0.253 | 0.111 | 0.055 | 0.585 | 10.74 |
+| bm25 | 1062 | 1.617 | 0.295 | 0 | 0.099 | 0.058 | 0.606 | 7.82 |
+| dense | 1125 | 1.558 | 0.298 | 0 | 0.079 | 0.034 | 0.563 | 7.96 |
+| hybrid | 1116 | 1.616 | 0.303 | 0 | 0.077 | 0.027 | 0.588 | 7.96 |
+
+配对 bootstrap（n=371）：direct - bm25 +0.001 (-0.028,+0.030)；dense -0.001 (-0.035,+0.031)；
+hybrid -0.007 (-0.038,+0.024)。extractable=True (n=207) 与 answerable=True (n=294)
+的子集配对差同样全部跨 0。
+
+截断是关键：
+- direct 未截断 277/371（74.7%）：0.330；截断 94/371：0.197。
+- 同一批截断题上：dense 0.301 > direct 0.197，CI 差 (-0.181, -0.032) 显著；
+  bm25 0.260、hybrid 0.268。
+- 未截断子集：direct 0.330 vs bm25 0.307、dense 0.297、hybrid 0.315（差值 CI 均含 0，
+  vs dense 为 -0.002~+0.070，边缘）。
+
+拒答/引用：
+- is_answerable=True（294 题/方法）：score 0.138-0.141；拒答率 63.6%-69.7%。
+- extractable & answerable（205 题）：拒答率 51.2%-59.0%，cite_rate 0.77-0.84。
+- 过度拒答是主要失败模式；绝对分低主要来自这里 + 视觉题（text-only 管线）。
+
+结论（RQ1）：32K 预算下三者质量无显著差异；RAG 用约 1/14 token、约 2.5× 更快；
+当文档超过预算时 direct 显著退化，检索反而显著更好。
+
+CEBR 机会（基于 dev 事后估计，需按预注册规则重跑验证）：
+用“文档能否放进 32K”作为路由信号（同时是免费的、非金标信号）：
+文档 ≤32K → direct，>32K → dense。用当前 dev 结果估算：
+score ≈ (277*0.330 + 94*0.301)/371 ≈ 0.323，tokens ≈ 7.1k（direct 15.1k），
+即分数 +0.027、token 约减半——可作为 CEBR 的硬基线/消融。
+
+工程状态：
+- 已建立 ssh 闭环（本机 ssh → ModelArts `/home/ma-user/work`），完成 zip 同步、远程运行分析、取回结果。
+- 远端 `results_dev/analysis.md` 已生成（含新增的 subset 配对 bootstrap）。
