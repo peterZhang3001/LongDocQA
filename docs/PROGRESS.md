@@ -368,3 +368,26 @@ score ≈ (277*0.330 + 94*0.301)/371 ≈ 0.323，tokens ≈ 7.1k（direct 15.1k�
 - 拿到新地址后的操作：上传 `LongDocQA_phase2.zip` → 重新下载 Qwen3-4B + bge
   （优先 HF 镜像）→ 修 triton/sentence-transformers/PyMuPDF → 验证；不重跑 dev。
 - Qwen API 账户仍欠费；DeepSeek pilot 已完成、Qwen direct/bm25 已完成，dense/hybrid 待充值后续跑。
+
+## 2026-12-16 晚 · 贵阳实例恢复；Qwen 充值后续跑完成
+
+- 用户最终没有切换广州新实例，继续用原贵阳实例；旧 SSH 地址重新可达（实例主机名仍是
+  `notebook-10847378-24ed-4c84-b196-0c650530d6b2`，但主机密钥变化，需要新 known_hosts）。
+  EVS 中的模型、processed 数据、结果和 `.env` 都在；系统盘重置后用
+  `.tmp_fix_env.sh` 重装 triton-ascend 3.2.0 + sentence-transformers/PyMuPDF，验证
+  `torch 2.6.0+cpu / transformers 4.53.1 / sentence_transformers 5.7.0` 可导入。
+- Qwen 账户充值后 `check_api` 成功；在原 `results_api_qwen36` 目录续跑：direct/bm25
+  跳过（各 100 条 ok），dense 重试 96 条错误、hybrid 重试 100 条错误，最终
+  **3 backbone × 4 方法 × 100 题全部 ok、0 error**。
+- 完整 pilot Overall score：
+  - Qwen3-4B：direct .309 / bm25 .272 / dense .261 / hybrid .273
+  - Qwen3.6-27B：direct .351 / bm25 .315 / dense .274 / hybrid .293
+  - DeepSeek-chat：direct .332 / bm25 .295 / dense .263 / hybrid .245
+- 配对 bootstrap：三 backbone 的 direct−bm25 CI 均跨 0；Qwen3.6 的 direct−dense
+  +0.078（0.030, 0.132）、direct−hybrid +0.059（0.010, 0.115）显著；DeepSeek 的
+  direct−dense +0.070（0.002, 0.141）、direct−hybrid +0.087（0.034, 0.149）显著；
+  本地 4B 的 direct−RAG 均不显著。相对 4B 的 direct 提升 Qwen3.6 +0.042、DeepSeek
+  +0.024，CI 均跨 0（Qwen 下界 -0.001，边缘）。
+- 该 100 题全部 ≤32K、`trunc_rate=0`；长文档 direct 截断问题仍需另取约 50 题小样本。
+- 更新了 `docs/API_PILOT_ANALYSIS.md`（完整版）、AI 使用记录案例 6；
+  主模型仍 Qwen3-4B（D-015），未重跑 dev，未跑全量/test。

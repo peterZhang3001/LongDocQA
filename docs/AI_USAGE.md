@@ -55,6 +55,14 @@
   2. **把 100 题 pilot 当最终结论** → 否决：这 100 题来自 14 篇 ≤32K 文档、`trunc_rate=0`，回答不了 direct 长文本截断问题，需另跑长文档子集；
   3. **欠费后继续调用或伪造结果** → 否决：等待用户充值，再续跑。
 
+## 案例 6 · 2026-12-16 · API pilot 续跑与完成
+
+- **工具**：DeepSeek Harness 主代理（贵阳 ModelArts 实例），DeepSeek API、阿里云百炼 Qwen3.6-27B API。
+- **使用模块**：`scripts/run_experiment.py`、`scripts/analyze_backbones.py`、`configs/api_qwen36.yaml`；完整结果见 `docs/API_PILOT_ANALYSIS.md`。
+- **用途**：用户充值后，在恢复可达的原贵阳实例上续跑 Qwen3.6-27B 的 dense/hybrid，完成 100 题 × 4 方法 × 3 backbone 的小样本对比。
+- **验证方式**：续跑日志确认 direct/bm25 各跳过 100 条、dense 重试 96 条（4 条保留）、hybrid 重试 100 条；最终 400/400 ok、0 error。用 `analyze_backbones.py` 重算 Cross-backbone 表；确认主模型未更换、dev 未重跑。续跑前重装了 triton-ascend/ sentence-transformers/PyMuPDF 并验证导入。
+- **未采纳**：未在 Qwen 余额未确认时扩大为长文档子集或 test；仅在原 pilot 上补齐缺失方法。长文档子集（11 篇 >32K 文档）留待下一步确认。
+
 ---
 
 ## 记录模板
