@@ -299,3 +299,49 @@ figure/chart 的天花板不变。API 服务版本漂移属于外部有效性限
 - Qwen 官方模型列表：https://github.com/QwenLM/Qwen3.5
 - Qwen3.5-4B 模型卡：https://huggingface.co/Qwen/Qwen3.5-4B
 - Qwen3.5-4B 配置：https://huggingface.co/Qwen/Qwen3.5-4B/raw/main/config.json
+
+---
+
+## D-016（2026-12-16）：长文档子集固定为 dev longdoc50
+
+**背景**：API pilot 的 100 题全部 ≤32K，无法检验 direct 在长文档上被 32K 截断时是否
+退化。已有全量 dev（Qwen3-4B）中 94 题 direct 上下文被截断，来自 11 篇 >32K 文档，
+且这些文档在 dev 中的全部题目都处于截断状态。
+
+**选择规则（在任何 API 长文档结果生成前固定）**：
+
+- 候选池：`results_dev`（run hash 582f2f85）中 `truncated=true` 的 94 道 dev 题；
+- 分层：`doc_id × is_answerable`；每层按比例用 Hamilton 最大余数法分配 50 个名额；
+- 层内：按 `sample_id` 排序后 `random.Random(42).shuffle`，取前 `alloc` 个；
+- 结果：50 题，43 answerable + 7 unanswerable，覆盖全部 11 篇长文档；
+- 文件：`data/splits/mmlong_dev_longdoc50.json`（含逐文档计数、分层计数和完整 sample_ids）。
+
+**执行**：本地 Qwen3-4B 直接复用 `results_dev` 并按 sample-file 过滤，不重跑；
+Qwen3.6-27B 与 DeepSeek 在相同 50 题、4 方法、同一 32K 预算下运行。保持全量 dev/test
+不动。这是按截断结构做的分层子集，不按 API 分数挑选。
+
+---
+
+## D-017（2026-12-16）：DeepSeek 实际为 V4.1 Flash；记录版本但不回改已完成结果
+
+**用户问题**：DeepSeek 接的是不是 V4.1。
+
+**核查（2026-12-16）**：
+
+- `check_api.py` 与 pilot/长文档记录中，API 实际返回的 `returned_model` 均为
+  `deepseek-flash`；
+- 官方 2026-12-14 更新日志说明 `deepseek-flash` 已更新为
+  **DeepSeek-V4.1-Flash-1214**，调用方式与价格不变；
+- 官方模型列表现有 ID 是 `deepseek-flash` 与 `deepseek-v4-pro`；V4.1 Pro 不是
+  本项目的配置。`configs/api_deepseek.yaml` 使用的 `deepseek-chat` 是兼容别名，
+  本轮仍被 API 接受并路由到 `deepseek-flash`。
+
+**决策**：不改主 backbone；已完成的 pilot 与进行中的长文档结果不重跑。报告统一写
+"DeepSeek-V4.1-Flash-1214（2026-12-16 调用；API 实际返回 `deepseek-flash`，配置使用
+兼容别名 `deepseek-chat`）"，并在每条结果保留 `returned_model`。后续若再开新的
+DeepSeek 实验，使用官方 ID `deepseek-flash` 并记录新 run hash。
+
+**依据**：
+- DeepSeek API Change Log（2026-12-14）：https://api-docs.deepseek.com/updates/
+- DeepSeek Chat Completions API（模型 ID 为 `deepseek-flash` / `deepseek-v4-pro`）：
+  https://api-docs.deepseek.com/zh-cn/api/create-chat-completion/

@@ -7,6 +7,10 @@
 上下文预算用固定 Qwen3-4B tokenizer 代理（D-014）。
 **状态**：3 个 backbone × 4 方法 × 100 题全部完成；Qwen3.6-27B 在 2026-12-16 晚充值后
 补跑 dense/hybrid（此前因 HTTP 400 `Arrearage` 中断，错误行已自动重试）。
+**DeepSeek 版本**：配置使用兼容别名 `deepseek-chat`；400 条 API 记录的实际
+`returned_model` 均为 `deepseek-flash`。按官方 2026-12-14 更新日志，当前
+`deepseek-flash` 指向 **DeepSeek-V4.1-Flash-1214**；不是 V4.1 Pro
+（Pro 的 API ID 为 `deepseek-v4-pro`）。本批运行日期为 2026-12-16。详见 D-017。
 **重要限制**：这 100 题只来自 14 篇文档且全部能放进 32K，**没有覆盖 >32K 的
 direct 截断情境**；需要另跑长文档子集。本表是小样本，不是正式 dev/test 结果。
 

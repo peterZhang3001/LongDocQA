@@ -55,12 +55,15 @@ python -m unittest discover -s tests -t .
 ## API backbone 补充对比（可选，不替换本地 4B 主实验）
 
 为检验方法排序是否随模型规模保持，可用 OpenAI-compatible API 追加两个 backbone：
-Qwen3.6-27B（DashScope）与 DeepSeek chat。它们与本地 4B 使用同一 prompt、
+Qwen3.6-27B（DashScope）与 DeepSeek V4.1 Flash。它们与本地 4B 使用同一 prompt、
 同一检索结果、同一 32K 预算、同一打分规则；上下文预算统一用 Qwen3 tokenizer 计量，
 API 实际 `prompt_tokens` 另行记录。详见 `docs/DECISIONS.md` D-014。
 这里的 "OpenAI-compatible" 只是 HTTP 接口格式（`/chat/completions`），**不接入 GPT/OpenAI 模型**。
 注：Qwen3.6-27B 的 tokenizer 与 Qwen3-4B 不同，预算仍固定用 Qwen3-4B tokenizer 计量，
 以保持各 backbone 看到相同的证据页与截断集合；Qwen3.6 的 API usage 另行记录。
+DeepSeek 配置沿用兼容别名 `deepseek-chat`；2026-12-16 实测 API 返回
+`deepseek-flash`，对应官方 2026-12-14 更新的 DeepSeek-V4.1-Flash-1214（官方文档现用
+模型 ID 为 `deepseek-flash`）。每条结果同时记录 `returned_model`，报告必须写清日期。
 
 ```powershell
 # 1) 设置 key（不要写进仓库）
@@ -80,6 +83,19 @@ python scripts/run_experiment.py --config configs/api_qwen36.yaml `
 # 4) 分析（每个 backbone 用独立目录）
 python scripts/analyze_results.py --dir results_api_qwen36 `
   --dataset mmlong --out results_api_qwen36/analysis.md
+
+# 5) 长文档子集（50 题；文件和选择规则见 data/splits/mmlong_dev_longdoc50.json）
+python scripts/run_experiment.py --config configs/api_qwen36.yaml `
+  --dataset mmlong --split dev --methods direct bm25 dense hybrid `
+  --sample-file data/splits/mmlong_dev_longdoc50.json `
+  --out-dir results_longdoc_api_qwen36
+
+# 6) 三个 backbone 在同一 50 题上做配对分析（本地 4B 复用 results_dev 并过滤）
+python scripts/analyze_backbones.py `
+  --dirs results_dev results_longdoc_api_qwen36 results_longdoc_api_deepseek `
+  --labels Qwen3-4B Qwen3.6-27B DeepSeek-V4.1-Flash `
+  --sample-file data/splits/mmlong_dev_longdoc50.json `
+  --dataset mmlong --bootstrap 5000 --out results_longdoc_analysis.md
 ```
 
 模型 ID / 供应商可在 `configs/api_*.yaml` 中调整；Qwen 与 DeepSeek 的实际模型名、
@@ -94,7 +110,7 @@ src/
   chunking.py    页内分块（chunk 不跨页，保证证据页可追溯）
   retrievers/    bm25.py / dense.py / hybrid.py(RRF)
 scripts/         check_env / download_data / prepare_data / ...
-tests/           纯 CPU 单元测试（79 项）
+tests/           纯 CPU 单元测试（82 项）
 docs/            REQUIREMENTS_TRACE / MODELARTS_RUNBOOK / DECISIONS / PROGRESS
 ```
 
