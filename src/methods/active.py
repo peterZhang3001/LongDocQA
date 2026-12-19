@@ -16,7 +16,7 @@ from typing import Any
 
 from src.generator import GenerationResult
 from src.methods.pipeline import ContextBundle, build_context, fit_ranked
-from src.prompts import build_prompt, parse_output
+from src.prompts import build_prompt_for_cfg, parse_output
 from src.retrievers.hybrid import rrf_fuse
 
 
@@ -75,7 +75,7 @@ def run_iterretgen(
         bundle = build_context(
             first_stage, sample, chunks, kit, count, cfg, query=query)
         retrieval_time += time.perf_counter() - t0
-        prompt = build_prompt(question, bundle.context)
+        prompt = build_prompt_for_cfg(cfg, question, bundle.context)
         res = generator.generate(prompt, max_new_tokens=_max_new_tokens(cfg))
         results.append(res)
         parsed = parse_output(res.text)
@@ -205,7 +205,7 @@ def run_ircot(
         current = _fuse_retrieval_bundles(
             bundles, chunks, count, cfg, max_k=max_k)
 
-    final_prompt = build_prompt(question, current.context)
+    final_prompt = build_prompt_for_cfg(cfg, question, current.context)
     results.append(generator.generate(
         final_prompt, max_new_tokens=_max_new_tokens(cfg)))
     current.router_decision = "ircot"

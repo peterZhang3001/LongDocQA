@@ -1,0 +1,14 @@
+# Main API backbone candidate: DeepSeek-V4-Pro (official DeepSeek API).
+# Model id `deepseek-v4-pro` (V4-Pro GA 0813); thinking explicitly disabled so
+# the 128-token answer budget is spent on the final answer, not reasoning.
+# Set DEEPSEEK_API_KEY first (or put it in .env); the key is never stored here.
+extends: api_deepseek.yaml
+
+generation:
+  model: deepseek-v4-pro
+  api_extra_body:
+    thinking:
+      type: disabled
+  # Budget accounting stays on the Qwen3-4B tokenizer proxy so all backbones
+  # see exactly the same evidence pages and truncation set (D-014).
+  tokenizer: Qwen/Qwen3-4B-Instruct-2507

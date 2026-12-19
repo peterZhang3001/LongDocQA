@@ -1,0 +1,15 @@
+# Setup ablation: DeepSeek-V4.1-Flash with prompt variant v2 (less conservative
+# refusal instruction + explicit page-citation format).  Everything else is
+# identical to configs/api_deepseek.yaml (same 32K budget, Qwen3-4B tokenizer
+# proxy, scoring) so the only changes are prompt and an explicit model id.
+# DeepSeek-V4.1-Flash defaults to thinking mode when the field is omitted, so
+# thinking is explicitly disabled to match the earlier non-thinking pilot.
+extends: api_deepseek.yaml
+
+prompt_variant: v2
+
+generation:
+  model: deepseek-flash
+  api_extra_body:
+    thinking:
+      type: disabled

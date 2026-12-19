@@ -441,3 +441,25 @@ score ≈ (277*0.330 + 94*0.301)/371 ≈ 0.323，tokens ≈ 7.1k（direct 15.1k�
 - 结论：在“全部能放进 32K”的 100 题上，强 RAG 基线仍没有显著超过 hybrid/direct；
   100 题功效不足，不能外推到全量 dev。未跑全量 dev/test、未跑 longdoc50 强基线。
   方法分类与结果见 `docs/FLASHRAG_STRONG_BASELINES.md`（D-018）。
+
+
+## 2026-12-18 · 广州实例恢复；DeepSeek-V4-Pro 主实验启动；文本平衡口径与 NarrativeQA
+
+- 广州实例可 SSH（`KeyPair-7467.pem`，端口 31351，主机 `notebook-cedc4280-ee9f-...`）。盘点：
+  代码为旧版、无 `.env`、Qwen3-4B 权重缺 2/3 分片、无 bge 模型、无 FlashRAG；数据 processed 完整。
+  已上传最新代码（`LongDocQA_latest.zip`）与 `.env`；安装 sentence-transformers 6.3、
+  `triton-ascend==3.2.0`（triton 3.6 与 torch 2.6 冲突）；下载 `BAAI/bge-small-en-v1.5`。
+- 联网核实 DeepSeek-V4-Pro model id 为 `deepseek-v4-pro`（官方 2026-08-13 正式版），
+  非思考模式用 `thinking: {"type": "disabled"}`。新建 `configs/api_v4pro.yaml`。
+  `check_api` 返回 `returned_model=deepseek-v4-pro`、`reasoning_chars=0`。
+- 3 题 × 4 方法 smoke 12/12 ok；全量 dev 371×4 启动后中途 DeepSeek 账户欠费，
+  direct 371/371 ok、bm25 出现 260 条 HTTP 402 error；充值后余额 19.98 CNY 可调用，
+  kill 旧进程并按 resume 重跑（自动删除 error 行重试），当前 bm25 371 条全部 ok、
+  dense 进行中，随后 hybrid。结果目录 `results_v4pro_dev/`（hash `abf16cc1`）。
+- 预注册 balanced text-centric 子集：`data/splits/mmlong_{dev,test}_textbalance.json`
+  （dev 199 / test 330，含拒答题；纯可答 dev 123 另存）。
+- 下载 LongBench `data.zip` 并提取 `narrativeqa.jsonl`（200 题，均长 18,395 词，最大 36,401）；
+  `prepare_data.py` 新增 `narrativeqa`，处理得到 60 dev / 140 test（200 docs，chunks 已写入）；
+  `run_experiment.py` 支持 `--dataset narrativeqa`；2 题 × 4 方法 dry-run 通过。
+- 广州实例 clone `FlashRAG` 仓库到 `/home/ma-user/work/FlashRAG`（depth 1）。
+- 本地 `pytest` 88 passed。未提交 git；未跑 test。

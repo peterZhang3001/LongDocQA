@@ -1,0 +1,14 @@
+# Setup ablation: retrieval top_k 5 -> 10 on DeepSeek-V4.1-Flash.
+# Everything else identical to the v1 Flash pilot (api_deepseek.yaml):
+# prompt v1, 32K budget, Qwen3-4B tokenizer proxy, same scoring.  Thinking is
+# explicitly disabled because the explicit `deepseek-flash` id defaults to on.
+extends: api_deepseek.yaml
+
+retrieval:
+  top_k: 10
+
+generation:
+  model: deepseek-flash
+  api_extra_body:
+    thinking:
+      type: disabled

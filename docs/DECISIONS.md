@@ -382,3 +382,46 @@ final prompt / 32K 预算 / 打分兼容的强基线到现有 `RetrieverKit` 和
 （+.020~+.031），但 95% CI 均跨 0；相对 direct（.309）也均不显著。三条方法保留为
 强基线候选，但暂不扩展到全量 dev/test；成本（rerank 检索 4.7s/题、ircot 生成 8.8s）
 需要与收益一起报告。
+
+
+---
+
+## D-019 · 2026-12-18 · 主 backbone 切换为 DeepSeek-V4-Pro（API），4B 结果保留为缩放对照
+
+**背景**：本地 Qwen3-4B 全量 dev 四个基础方法差异不显著（0.295–0.303），主要受过度拒答
+（可答题拒答率 63–70%）与视觉题上限影响。用户决定改用更强的 API backbone 重跑主实验：
+DeepSeek-V4-Pro（官方 API，model id `deepseek-v4-pro`，显式 `thinking: {"type": "disabled"}`
+关闭思考，`temperature=0`）。
+
+**决策**：新建 `configs/api_v4pro.yaml`（extends `api_deepseek.yaml`），预算口径、chunk、
+prompt、拒答串和打分规则全部不变（预算仍用 Qwen3-4B tokenizer 代理）。旧 Qwen3-4B 全量
+dev 结果（run hash `582f2f85`）不删除，作为 backbone 缩放/泛化对照；Qwen3.6-27B 与
+DeepSeek-V4.1-Flash 的 pilot / longdoc50 结果同样保留。每条记录保留 `returned_model`、
+`api_request_id`、运行日期（API 模型会随供应商更新，可复现性弱于本地权重，报告需声明）。
+
+**执行**：广州 ModelArts 实例（私钥 `KeyPair-7467.pem`，端口 31351）作为运行节点；上传
+最新代码与 `.env`，安装 sentence-transformers 6.3、`triton-ascend==3.2.0`（修复 torch 2.6
+与 triton 3.6 冲突），下载 `BAAI/bge-small-en-v1.5` 到 `models/`。3 题 smoke 12/12 ok。
+全量 dev 371×4 进行中（direct 371/371 ok；bm25 中途因账户欠费产生 402 error 行，充值后
+按 resume 逻辑删除 error 行并重跑，当前全部 ok）。
+
+## D-020 · 2026-12-18 · 主数据集改用预注册文本证据平衡口径；新增 LongBench NarrativeQA
+
+**背景**：MMLongBench-Doc dev 371 题中 `subset=visual` 占 188 题（51%），其中
+chart+figure 89 题；text-only 管线对这些题存在与方法无关的天花板，稀释方法差异。
+
+**决策**：
+1. MMLongBench-Doc 主分析口径预注册为 **balanced text-centric**：
+   `modality in {text, table, layout}` 的可答题 + 全部不可答题（保留拒答维度）。
+   dev **199 题**（122 可答 + 77 不可答，42 篇文档），test **330 题**（184 + 146，90 篇）；
+   文件 `data/splits/mmlong_dev_textbalance.json`、`mmlong_test_textbalance.json`。
+   另有纯可答版 dev 123 题（`mmlong_dev_textbalance_ansonly.json`）。全量 371/711 结果
+   继续报告作附录，不按分数挑题。
+2. 新增第二个纯文本长文档数据集 **LongBench NarrativeQA**（200 题，single-doc，平均
+   18,395 词/题，最大 36,401 词，与 32K 预算形成真实截断压力）：`prepare_data.py`
+   新增 `narrativeqa`，`run_experiment.py` 支持 `--dataset narrativeqa`（LongBench token-F1）。
+   在本机/远端按 `seed=42, dev_ratio=0.3` 固定划分为 **60 dev / 140 test**；
+   数据来自 LongBench `data.zip`（hf-mirror），raw 文件 `data/raw/LongBench/narrativeqa.jsonl`。
+3. FlashRAG 仓库（`https://github.com/RUC-NLPIR/FlashRAG.git`）已在广州实例 clone 到
+   `/home/ma-user/work/FlashRAG`（depth 1）；其 `datasets/indexes/models` 仍为空目录，
+   仅作为方法参考与强基线代码来源。其 HF 数据集多为多文档开放域检索 QA，不用于主实验。

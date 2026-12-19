@@ -402,6 +402,68 @@ def build_multifieldqa(raw: Path, out: Path, args) -> dict:
 
 
 # --------------------------------------------------------------------------
+# LongBench NarrativeQA (single-document long story/script QA, token F1)
+# --------------------------------------------------------------------------
+def build_narrativeqa(raw: Path, out: Path, args) -> dict:
+    path = raw / "LongBench" / "narrativeqa.jsonl"
+    if not path.exists():
+        raise FileNotFoundError(f"{path} not found; run download_data.py first")
+    rows = [json.loads(line) for line in
+            path.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
+    log(f"loaded {len(rows)} samples")
+
+    stats = Counter()
+    questions, chunk_store, doc_meta = [], {}, {}
+    for i, r in enumerate(rows):
+        did = f"nqa_{r.get('_id', i)}"
+        context = r.get("context") or ""
+        chunks = chunk_document(did, context, args.chunk_words, args.overlap_words)
+        chunk_store[did] = [c.to_dict() for c in chunks]
+        doc_meta[did] = {
+            "doc_id": did,
+            "n_pages": len(chunks),
+            "n_words": len(context.split()),
+            "n_chunks": len(chunks),
+            "doc_type": r.get("dataset"),
+        }
+        answers = [str(a) for a in (r.get("answers") or []) if str(a).strip()]
+        questions.append({
+            "sample_id": f"nqa:{r.get('_id', i)}",
+            "dataset": "narrativeqa",
+            "doc_id": did,
+            "doc_type": r.get("dataset"),
+            "question": r.get("input"),
+            "reference_answer": answers[0] if answers else "",
+            "reference_answers": answers,
+            "answer_format": "Str",
+            "evidence_pages": [],
+            "evidence_sources": [],
+            "is_answerable": True,
+            "n_evidence_pages": 0,
+            "cross_page": False,
+            "split": None,
+        })
+        stats["words"] += len(context.split())
+
+    rng = random.Random(args.seed)
+    order = list(range(len(questions)))
+    rng.shuffle(order)
+    n_dev = max(1, math.ceil(len(questions) * args.dev_ratio))
+    for pos, qi in enumerate(order):
+        questions[qi]["split"] = "dev" if pos < n_dev else "test"
+
+    stats["kept"] = len(questions)
+    stats["kept_dev"] = sum(1 for q in questions if q["split"] == "dev")
+    stats["kept_test"] = sum(1 for q in questions if q["split"] == "test")
+    stats["n_docs_used"] = len(doc_meta)
+    stats["avg_words_per_doc"] = round(stats["words"] / max(1, len(doc_meta)), 1)
+
+    _write_outputs(out, questions, chunk_store, doc_meta, stats,
+                   {"seed": args.seed, "dev_ratio": args.dev_ratio, "unit": "sample"})
+    return dict(stats)
+
+
+# --------------------------------------------------------------------------
 def _write_outputs(out: Path, questions, chunk_store, doc_meta, stats, split_info) -> None:
     out.mkdir(parents=True, exist_ok=True)
     (out / "chunks").mkdir(exist_ok=True)
@@ -436,7 +498,7 @@ def _write_outputs(out: Path, questions, chunk_store, doc_meta, stats, split_inf
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--dataset", choices=["all", "mmlong", "multifieldqa"], default="all")
+    ap.add_argument("--dataset", choices=["all", "mmlong", "multifieldqa", "narrativeqa"], default="all")
     ap.add_argument("--raw", default="data/raw")
     ap.add_argument("--processed", default="data/processed")
     ap.add_argument("--chunk-words", type=int, default=180)
@@ -467,6 +529,8 @@ def main() -> int:
         reports["mmlong"] = build_mmlong(root, processed / "mmlong", args)
     if args.dataset in ("all", "multifieldqa"):
         reports["multifieldqa"] = build_multifieldqa(raw, processed / "multifieldqa", args)
+    if args.dataset in ("all", "narrativeqa"):
+        reports["narrativeqa"] = build_narrativeqa(raw, processed / "narrativeqa", args)
 
     print("\n=== summary ===")
     print(json.dumps(reports, indent=2, ensure_ascii=False, default=str))

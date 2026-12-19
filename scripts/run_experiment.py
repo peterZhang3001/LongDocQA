@@ -32,7 +32,7 @@ from src.generator import build_generator  # noqa: E402
 from src.methods.active import run_ircot, run_iterretgen  # noqa: E402
 from src.methods.pipeline import RetrieverKit, build_context, load_chunks  # noqa: E402
 from src.metrics import all_evidence_hit, answer_f1, answer_score, page_recall  # noqa: E402
-from src.prompts import build_prompt, parse_output  # noqa: E402
+from src.prompts import build_prompt_for_cfg, parse_output  # noqa: E402
 from src.utils import (load_config, load_dotenv, load_sample_ids, read_jsonl,  # noqa: E402
                        sha256_short)
 
@@ -64,7 +64,7 @@ def chunks_for(dataset: str, doc_id: str, processed: Path, cache: dict) -> list[
 
 def score_record(dataset: str, sample: dict, parsed: dict, cited_pages_0: list[int]) -> dict:
     pred = parsed["answer"]
-    if dataset == "multifieldqa":
+    if dataset in ("multifieldqa", "narrativeqa"):
         golds = sample.get("reference_answers") or [sample.get("reference_answer", "")]
         f1 = answer_f1(pred, golds)
         return {"score_f1": round(f1, 4), "score_metric": "token_f1"}
@@ -163,7 +163,7 @@ def run_one(args, cfg, questions, method: str, run_id: str, out_path: Path,
                     bundle = build_context(method, sample, chunks, kit,
                                            generator.count_tokens, cfg)
                     t_retr = time.perf_counter() - t_r0
-                    prompt = build_prompt(sample["question"], bundle.context)
+                    prompt = build_prompt_for_cfg(cfg, sample["question"], bundle.context)
                     res = generator.generate(prompt, max_new_tokens=int(
                         (cfg.get("generation", {}) or {}).get("max_new_tokens", 128)))
                     intermediate = []
@@ -225,7 +225,7 @@ def run_one(args, cfg, questions, method: str, run_id: str, out_path: Path,
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="configs/default.yaml")
-    ap.add_argument("--dataset", choices=["mmlong", "multifieldqa"], default="mmlong")
+    ap.add_argument("--dataset", choices=["mmlong", "multifieldqa", "narrativeqa"], default="mmlong")
     ap.add_argument("--split", choices=["dev", "test", "all"], default="dev")
     ap.add_argument("--methods", nargs="+", default=["direct", "bm25", "dense", "hybrid"])
     ap.add_argument("--limit", type=int, default=0, help="first N questions only")
